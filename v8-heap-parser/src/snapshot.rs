@@ -285,7 +285,7 @@ impl Timer {
 }
 
 impl HeapSnapshot {
-    pub(crate) fn build(raw: RawSnapshot, clock: Option<Clock>, parse_ms: f64) -> Result<Self> {
+    pub(crate) fn build(mut raw: RawSnapshot, clock: Option<Clock>, parse_ms: f64) -> Result<Self> {
         let mut timer = Timer {
             clock,
             last: clock.map(|c| c()).unwrap_or(0.0),
@@ -353,6 +353,18 @@ impl HeapSnapshot {
                 return Err(Error::invalid("edge name out of range"));
             }
         }
+
+        // Columns grew geometrically while parsing; release the slack.
+        raw.node_type.shrink_to_fit();
+        raw.node_name.shrink_to_fit();
+        raw.node_id.shrink_to_fit();
+        raw.self_size.shrink_to_fit();
+        raw.first_edge.shrink_to_fit();
+        raw.detachedness.shrink_to_fit();
+        raw.edge_type.shrink_to_fit();
+        raw.edge_name.shrink_to_fit();
+        raw.edge_to.shrink_to_fit();
+        raw.locations.shrink_to_fit();
 
         let detachedness = if raw.has_detachedness {
             raw.detachedness

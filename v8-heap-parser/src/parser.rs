@@ -12,6 +12,9 @@ use crate::{
 /// Optional clock used to report phase timings, in milliseconds.
 pub type Clock = fn() -> f64;
 
+/// Maximum nesting inside the `snapshot` header object.
+const MAX_HEADER_DEPTH: usize = 64;
+
 #[derive(Deserialize)]
 struct Header {
     meta: Meta,
@@ -71,6 +74,9 @@ enum Target {
 }
 
 struct Layout {
+    /// Counts declared in the header (untrusted; `usize::MAX` if absent).
+    declared_nodes: usize,
+    declared_edges: usize,
     node_roles: Vec<NodeRole>,
     has_detachedness: bool,
     edge_roles: Vec<EdgeRole>,
@@ -203,6 +209,20 @@ impl SnapshotParser {
         r
     }
 
+    #[cfg(test)]
+    pub(crate) fn reserved_column_bytes(&self) -> usize {
+        let r = &self.sink.raw;
+        r.node_type.capacity()
+            + r.detachedness.capacity()
+            + r.edge_type.capacity()
+            + 4 * (r.node_name.capacity()
+                + r.node_id.capacity()
+                + r.self_size.capacity()
+                + r.first_edge.capacity()
+                + r.edge_name.capacity()
+                + r.edge_to.capacity())
+    }
+
     /// Completes parsing and builds all indices (dominators, retained sizes,
     /// distances, class aggregates).
     pub fn finish(mut self) -> Result<HeapSnapshot> {
@@ -275,11 +295,24 @@ fn to_u32(v: u64, what: &str) -> Result<u32> {
 }
 
 impl Sink {
-    fn reserve_hint<T>(v: &mut Vec<T>, n: Option<u64>) {
-        if let Some(n) = n.and_then(|n| usize::try_from(n).ok()) {
-            // A hint only; ignore allocation failure (bad or huge counts).
-            let _ = v.try_reserve_exact(n);
+    /// Grows `v` so that `needed` more elements fit. Header counts are
+    /// untrusted, so they only cap the usual geometric growth (to avoid
+    /// over-allocating the last step); nothing is reserved up front.
+    #[inline]
+    fn grow<T>(v: &mut Vec<T>, needed: usize, declared: usize) {
+        if v.capacity() - v.len() >= needed {
+            return;
         }
+        let len = v.len();
+        let min = len + needed;
+        let doubled = len.saturating_mul(2).max(4096);
+        // Use the declared count only while it's still plausible.
+        let target = if min <= declared {
+            doubled.min(declared)
+        } else {
+            doubled
+        };
+        v.reserve_exact(target.max(min) - len);
     }
 
     fn set_header(&mut self) -> Result<()> {
@@ -365,20 +398,14 @@ impl Sink {
         let node_type_names = type_list(&meta.node_types, &meta.node_fields, "node")?;
         let edge_type_names = type_list(&meta.edge_types, &meta.edge_fields, "edge")?;
 
-        let raw = &mut self.raw;
-        Self::reserve_hint(&mut raw.node_type, header.node_count);
-        Self::reserve_hint(&mut raw.node_name, header.node_count);
-        Self::reserve_hint(&mut raw.node_id, header.node_count);
-        Self::reserve_hint(&mut raw.self_size, header.node_count);
-        Self::reserve_hint(&mut raw.first_edge, header.node_count.map(|n| n + 1));
-        if has_detachedness {
-            Self::reserve_hint(&mut raw.detachedness, header.node_count);
-        }
-        Self::reserve_hint(&mut raw.edge_type, header.edge_count);
-        Self::reserve_hint(&mut raw.edge_name, header.edge_count);
-        Self::reserve_hint(&mut raw.edge_to, header.edge_count);
+        let declared = |n: Option<u64>| {
+            n.and_then(|n| usize::try_from(n).ok())
+                .unwrap_or(usize::MAX)
+        };
 
         self.layout = Some(Layout {
+            declared_nodes: declared(header.node_count),
+            declared_edges: declared(header.edge_count),
             node_field_count: node_roles.len() as u64,
             node_roles,
             has_detachedness,
@@ -431,6 +458,11 @@ impl Sink {
             Target::Header => {
                 if self.targets.last() == Some(&Target::Root) && !is_object {
                     return Err(Error::invalid("\"snapshot\" should be an object"));
+                }
+                // The header is small and shallow; bounding its depth keeps
+                // serde's recursive conversion (and drop) off deep input.
+                if self.header.stack.len() >= MAX_HEADER_DEPTH {
+                    return Err(Error::invalid("snapshot metadata is nested too deeply"));
                 }
                 self.header.open(if is_object {
                     serde_json::Value::Object(Default::default())
@@ -514,6 +546,17 @@ impl Sink {
         };
         let roles = &layout.node_roles[..];
         let raw = &mut self.raw;
+        // Upper bound on the rows touched by this batch.
+        let rows = values.len() / roles.len() + 1;
+        let declared = layout.declared_nodes;
+        Self::grow(&mut raw.node_type, rows, declared);
+        Self::grow(&mut raw.node_name, rows, declared);
+        Self::grow(&mut raw.node_id, rows, declared);
+        Self::grow(&mut raw.self_size, rows, declared);
+        Self::grow(&mut raw.first_edge, rows, declared.saturating_add(1));
+        if layout.has_detachedness {
+            Self::grow(&mut raw.detachedness, rows, declared);
+        }
         let mut field = self.field;
         for &v in values {
             match roles[field] {
@@ -551,6 +594,11 @@ impl Sink {
         let roles = &layout.edge_roles[..];
         let nfc = layout.node_field_count;
         let raw = &mut self.raw;
+        let rows = values.len() / roles.len() + 1;
+        let declared = layout.declared_edges;
+        Self::grow(&mut raw.edge_type, rows, declared);
+        Self::grow(&mut raw.edge_name, rows, declared);
+        Self::grow(&mut raw.edge_to, rows, declared);
         let mut field = self.field;
         for &v in values {
             match roles[field] {

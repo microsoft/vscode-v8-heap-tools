@@ -545,3 +545,57 @@ fn timings_and_names() {
     assert_eq!(s.node_name(s.find_by_id(31).unwrap()), "hello world");
     assert_eq!(s.node_name(s.find_by_id(35).unwrap()), "{a, b}");
 }
+
+#[test]
+fn declared_counts_do_not_reserve_memory() {
+    // A tiny file claiming 230M nodes and 1G edges must not reserve memory
+    // for them: on wasm that memory is never returned (crashing later loads).
+    let json = mini(r#"["", "a", "b"]"#)
+        .replace(r#""node_count":2,"edge_count":1"#, r#""node_count":230000000,"edge_count":1000000000"#);
+    let (head, tail) = json.split_at(json.find("3,1,3,10,0]").unwrap());
+    let mut p = SnapshotParser::new();
+    p.write(head.as_bytes()).unwrap();
+    assert!(p.reserved_column_bytes() < 1 << 20, "{}", p.reserved_column_bytes());
+    p.write(tail.as_bytes()).unwrap();
+    assert!(p.reserved_column_bytes() < 1 << 20);
+    let s = p.finish().unwrap();
+    assert_eq!(s.node_count(), 2);
+    assert!(s.memory_usage() < 1 << 20);
+
+    // Growth stays geometric when the declared counts are too small.
+    let bytes = fs::read(fixture("issue183-crash.heapsnapshot")).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    let lying = text.replacen(r#""node_count":17716"#, r#""node_count":3"#, 1);
+    assert_ne!(lying, text);
+    assert_eq!(parse_slice(lying.as_bytes()).unwrap().node_count(), 17716);
+}
+
+#[test]
+fn deeply_nested_header_is_an_error() {
+    let deep = format!("{}{}", "[".repeat(3000), "]".repeat(3000));
+    let json = mini(r#"["", "a", "b"]"#).replace(
+        r#""edge_fields":"#,
+        &format!(r#""extra":{deep},"edge_fields":"#),
+    );
+    // Run on a small stack to catch any recursion over the nesting.
+    let r = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || parse_slice(json.as_bytes()).map(|_| ()))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert!(matches!(r, Err(Error::Invalid(m)) if m.contains("nested too deeply")));
+
+    // Deep nesting outside the header is skipped iteratively.
+    let json = mini(r#"["", "a", "b"]"#).replace(
+        r#""unknown":"#,
+        &format!(r#""unknown2":{deep},"unknown":"#),
+    );
+    let r = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(move || parse_slice(json.as_bytes()).map(|s| s.node_count()))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(r, Ok(2));
+}
