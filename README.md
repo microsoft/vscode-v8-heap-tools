@@ -38,7 +38,8 @@ node v8-profile-wasm/build.mjs        # outputs v8-profile-wasm/pkg
 node --test v8-profile-wasm/test/
 ```
 
-Fixtures live in `fixtures/`. Larger ones are generated and gitignored (`node fixtures/generate.mjs`), and tests that need them skip themselves. `fixtures/devtools-reference.mjs` runs Chrome DevTools' own heap snapshot code to produce the reference numbers that the heap parser is tested against.
+Fixtures live in `fixtures/`. Larger ones are generated and gitignored, and tests that need them skip themselves. `node fixtures/generate.mjs` writes `medium.heapsnapshot` and `large.heapprofile`. Add `--tsc <path to typescript/bin/tsc> [--project <tsconfig>]` to also write `tsc-large.cpuprofile`. See the header of the script for the other fixtures, such as `large.heapsnapshot`. `fixtures/devtools-reference.mjs` runs Chrome DevTools' own heap snapshot code to produce the reference numbers that the heap parser is tested against.
+
 ## Contributing
 
 This project welcomes contributions and suggestions. Most contributions require you to agree to a

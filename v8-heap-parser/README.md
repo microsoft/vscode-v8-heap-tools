@@ -31,7 +31,8 @@ for &g in &page.items {
 
 `parse_reader` and `parse_slice` are convenience wrappers. Nodes are addressed by index (`u32`); see `HeapSnapshot` for per-node accessors (`node_name`, `class_name`, `self_size`, `retained_size`, `distance`, `dominator`, `is_detached`, `edges`, `retainers`, ...), `HeapSnapshot::aggregate` for filtered class aggregates, `Pager` for sorted paging, and `retainer_graph` for retainer BFS.
 
-Data is stored in compact columns (about 105 bytes per node including edges, for typical snapshots), so a ~870 MB snapshot with 12M nodes needs about 1.3 GB, within wasm32's 4 GB address space. `fixtures/devtools-reference.mjs` runs DevTools' own implementation to produce the reference numbers the tests compare against.
+Data is stored in compact columns, about 105 bytes per node including edges for typical snapshots. An 870 MB snapshot with 12M nodes needs about 1.3 GB once parsed, and wasm memory peaks at about 1.6 GB while parsing, well within wasm32's 4 GB address space. (The previous petgraph-based `@vscode/v8-heap-parser` 0.1 ran out of memory on the same snapshot.) `fixtures/devtools-reference.mjs` runs DevTools' own implementation to produce the reference numbers the tests compare against.
+
 ## Contributing
 
 This project welcomes contributions and suggestions. Most contributions require you to agree to a
