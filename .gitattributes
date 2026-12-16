@@ -1,0 +1,5 @@
+# Profile fixtures are opaque test data: no diffs, no line-ending conversion.
+*.heapsnapshot binary linguist-generated
+*.cpuprofile binary linguist-generated
+*.heapprofile binary linguist-generated
+fixtures/*.devtools.json binary linguist-generated
