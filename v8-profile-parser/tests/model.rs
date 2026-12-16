@@ -1037,3 +1037,121 @@ fn chunked_parsers_match_one_shot() {
     p.write(br#"{"nodes":[{"id":1,"callFrame":"#).unwrap();
     assert!(matches!(p.finish(), Err(Error::Parse(_))));
 }
+
+/// Every box has a unique id and lies within exactly one box one level up,
+/// which is also the parent reported by `flame_box_details`.
+fn assert_flame_nesting(m: &CallTreeModel, mode: FlameMode, what: &str) {
+    let all = m
+        .flame(&FlameQuery {
+            mode,
+            start: 0.0,
+            end: f64::INFINITY,
+            min_width: 0.0,
+        })
+        .unwrap();
+    let ids: HashSet<u32> = all.box_id.iter().copied().collect();
+    assert_eq!(
+        ids.len(),
+        all.box_id.len(),
+        "{what}: duplicate box ids {:?}",
+        all.box_id
+    );
+    let n = all.x1.len();
+    for i in 0..n {
+        assert!(all.x1[i] < all.x2[i], "{what}: empty box");
+        if all.depth[i] == 0 {
+            continue;
+        }
+        let parents: Vec<usize> = (0..n)
+            .filter(|&p| {
+                all.depth[p] + 1 == all.depth[i] && all.x1[p] <= all.x1[i] && all.x2[i] <= all.x2[p]
+            })
+            .collect();
+        assert_eq!(parents.len(), 1, "{what}: box {i} has parents {parents:?}");
+        let details = m.flame_box_details(mode, all.box_id[i]).unwrap().unwrap();
+        assert_eq!(
+            details.stack[details.stack.len() - 2].box_id,
+            all.box_id[parents[0]],
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn left_heavy_boxes_never_overlap_parents_with_fractional_values() {
+    let repro = br#"{"startTime":0,"endTime":81,"nodes":[{"id":1,"callFrame":{"functionName":"(root)"},"children":[2,4]},{"id":2,"callFrame":{"functionName":"f2"},"hitCount":4,"children":[3,7]},{"id":3,"callFrame":{"functionName":"f3"},"hitCount":4,"children":[]},{"id":4,"callFrame":{"functionName":"f4"},"hitCount":1,"children":[5]},{"id":5,"callFrame":{"functionName":"f5"},"hitCount":1,"children":[6]},{"id":6,"callFrame":{"functionName":"f6"},"hitCount":2,"children":[]},{"id":7,"callFrame":{"functionName":"f7"},"hitCount":3,"children":[]}]}"#;
+    let m = CallTreeModel::from_cpu_profile(repro).unwrap();
+    let f = m
+        .flame(&FlameQuery {
+            mode: FlameMode::LeftHeavy,
+            start: 0.0,
+            end: 1e9,
+            min_width: 0.0,
+        })
+        .unwrap();
+    assert_eq!(f.box_id, vec![0, 1, 2, 3, 4, 5]);
+    assert_flame_nesting(&m, FlameMode::LeftHeavy, "repro");
+}
+
+#[test]
+fn flame_nesting_property_on_random_profiles() {
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut rand = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    for case in 0..2500 {
+        let count = 2 + rand(30) as usize;
+        let mut children: Vec<Vec<usize>> = vec![Vec::new(); count + 1];
+        for id in 2..=count {
+            children[1 + rand(id as u64 - 1) as usize].push(id);
+        }
+        let legacy = case < 2000;
+        let nodes: Vec<String> = (1..=count)
+            .map(|id| {
+                let name = if id == 1 {
+                    "(root)".to_string()
+                } else {
+                    format!("f{}", rand(8))
+                };
+                let hit = if legacy && id > 1 {
+                    format!(r#","hitCount":{}"#, rand(5))
+                } else {
+                    String::new()
+                };
+                format!(
+                    r#"{{"id":{id},"callFrame":{{"functionName":"{name}"}},"children":{:?}{hit}}}"#,
+                    children[id]
+                )
+            })
+            .collect();
+        let end = 1.0 + rand(1000) as f64 / 7.0;
+        let samples = if legacy {
+            String::new()
+        } else {
+            let k = 1 + rand(40) as usize;
+            let ids: Vec<String> = (0..k)
+                .map(|_| (1 + rand(count as u64)).to_string())
+                .collect();
+            let deltas: Vec<String> = (0..k)
+                .map(|_| format!("{}", rand(100) as f64 / 3.0))
+                .collect();
+            format!(
+                r#","samples":[{}],"timeDeltas":[{}]"#,
+                ids.join(","),
+                deltas.join(",")
+            )
+        };
+        let json = format!(
+            r#"{{"startTime":0.1,"endTime":{end}{samples},"nodes":[{}]}}"#,
+            nodes.join(",")
+        );
+        let m = CallTreeModel::from_cpu_profile(json.as_bytes()).unwrap();
+        assert_flame_nesting(&m, FlameMode::LeftHeavy, &json);
+        if !legacy {
+            assert_flame_nesting(&m, FlameMode::Chronological, &json);
+        }
+    }
+}

@@ -224,7 +224,10 @@ impl FlameGraph {
                         _ => break,
                     }
                 }
-                close_from(&mut b, &mut open, common, last_end);
+                // Close at the new sample's start: `last_end` (start + duration
+                // of the previous sample) can differ from it by an ulp, which
+                // would let boxes at one depth overlap.
+                close_from(&mut b, &mut open, common, x);
                 for &n in tail.iter().rev() {
                     let d = open.len();
                     if d > u16::MAX as usize {
@@ -256,37 +259,41 @@ impl FlameGraph {
         let mut roots = t.roots.clone();
         roots.sort_by(by_total);
         let mut b = Builder::default();
-        let mut stack: Vec<(u32, f64, usize)> = Vec::new();
+        // (row, x1, x2, depth). A child's extent is computed by its parent
+        // and clamped to the parent's x2, so rounding in the running cursor
+        // can never make a box stick out of its parent.
+        let mut stack: Vec<(u32, f64, f64, usize)> = Vec::new();
         let mut x = 0.0;
         for &r in &roots {
-            stack.push((r, x, 0));
-            x += t.total_value[r as usize].max(0.0);
+            let tot = t.total_value[r as usize].max(0.0);
+            stack.push((r, x, x + tot, 0));
+            x += tot;
         }
         let total = x;
         stack.reverse();
         let mut children: Vec<u32> = Vec::new();
-        while let Some((r, x, depth)) = stack.pop() {
+        while let Some((r, x1, x2, depth)) = stack.pop() {
             let ri = r as usize;
-            let tot = t.total_value[ri];
-            if tot <= 0.0 || depth > u16::MAX as usize {
+            if x2 <= x1 || depth > u16::MAX as usize {
                 continue;
             }
-            b.push(depth, x, x + tot, t.loc[ri], t.self_value[ri]);
+            b.push(depth, x1, x2, t.loc[ri], t.self_value[ri]);
             children.clear();
             children.extend(t.children(r));
             children.sort_by(by_total);
             let self_value = t.self_value[ri];
             let mut added_self = self_value <= 0.0;
-            let mut cursor = x;
+            let mut cursor = x1;
             let first = stack.len();
             for &c in &children {
-                let ct = t.total_value[c as usize];
+                let ct = t.total_value[c as usize].max(0.0);
                 if !added_self && self_value > ct {
                     cursor += self_value;
                     added_self = true;
                 }
-                stack.push((c, cursor, depth + 1));
-                cursor += ct.max(0.0);
+                let end = cursor + ct;
+                stack.push((c, cursor.min(x2), end.min(x2), depth + 1));
+                cursor = end;
             }
             stack[first..].reverse();
         }
@@ -306,14 +313,19 @@ impl FlameGraph {
         Some((d, (box_id - self.depth_start[d]) as usize))
     }
 
-    /// Index range of `b`'s children within depth `d + 1`.
-    fn children(&self, d: usize, b: &FlameBox) -> (usize, usize) {
+    /// Index range of the children of box `i` at depth `d` within depth
+    /// `d + 1`: boxes starting in `[b.x1, end)`, where `end` is also bounded
+    /// by the next sibling's start so no box is ever claimed by two parents.
+    fn children(&self, d: usize, i: usize) -> (usize, usize) {
         let Some(next) = self.levels.get(d + 1) else {
             return (0, 0);
         };
+        let level = &self.levels[d];
+        let b = &level[i];
+        let end = level.get(i + 1).map_or(b.x2, |s| s.x1.min(b.x2));
         (
             next.partition_point(|c| c.x1 < b.x1),
-            next.partition_point(|c| c.x1 < b.x2),
+            next.partition_point(|c| c.x1 < end),
         )
     }
 
@@ -340,7 +352,7 @@ impl FlameGraph {
             next.clear();
             if d + 1 < self.levels.len() {
                 for &i in &level {
-                    let (lo, hi) = self.children(d, &self.levels[d][i]);
+                    let (lo, hi) = self.children(d, i);
                     self.scan(d + 1, lo, hi, start, end, min_width, &mut next);
                 }
             }
