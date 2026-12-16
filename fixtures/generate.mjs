@@ -7,7 +7,7 @@
 //   node --max-old-space-size=16384 fixtures/generate.mjs large-heap
 //   node fixtures/generate.mjs huge-cpu [--copies N]   fixtures/huge.cpuprofile (from tsc-large)
 import { Session } from 'node:inspector/promises';
-import { writeFileSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, openSync, writeSync, closeSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readdirSync, copyFileSync, rmSync, readFileSync, openSync, writeSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { writeHeapSnapshot } from 'node:v8';
@@ -135,7 +135,8 @@ if (process.argv.includes('small')) {
       ? ['-p', process.argv[projectIndex + 1]]
       : ['--target', 'es2022', '--types', 'node', join(dirname(tsc), '..', 'lib', 'typescript.d.ts')];
     spawnSync(process.execPath, ['--cpu-prof', '--cpu-prof-dir=' + out, '--cpu-prof-interval=100', tsc, '--noEmit', ...target], { stdio: 'inherit' });
-    renameSync(join(out, readdirSync(out)[0]), join(dir, 'tsc-large.cpuprofile'));
+    // copy rather than rename: the temp dir may be on another drive/filesystem
+    copyFileSync(join(out, readdirSync(out)[0]), join(dir, 'tsc-large.cpuprofile'));
     rmSync(out, { recursive: true, force: true });
   }
   await heapProfile('large.heapprofile', 10);
