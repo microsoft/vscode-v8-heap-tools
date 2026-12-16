@@ -113,7 +113,11 @@ fn ports_core_snapshot_test() {
     assert_eq!(info.total, 1100000.0);
     assert_eq!(info.root_path.as_deref(), Some("."));
     let t = m.locations();
-    assert_eq!(t.category, vec![Category::User; 3]);
+    // "Native" has an empty url, so it's System (the old categorize said User).
+    assert_eq!(
+        t.category,
+        vec![Category::System, Category::User, Category::User]
+    );
     assert_eq!(t.src[0], None);
     let src1 = t.src[1].as_ref().unwrap();
     assert_eq!(src1.relative_path.as_deref(), Some("test.js"));
@@ -883,5 +887,100 @@ fn deep_cpu_profiles() {
         let m = CallTreeModel::from_cpu_profile(deep_cpu_profile(depth).as_bytes()).unwrap();
         assert_eq!(m.info().node_count, depth);
         exercise_deep_model(m, depth);
+    }
+}
+
+#[test]
+fn categories() {
+    let frame = |name: &str, url: &str, line: i32| {
+        format!(
+            r#"{{"functionName":"{name}","scriptId":"1","url":"{url}","lineNumber":{line},"columnNumber":0}}"#
+        )
+    };
+    let frames = [
+        (frame("(program)", "", -1), Category::System),
+        (frame("(garbage collector)", "", 0), Category::System),
+        (frame("(idle)", "x.js", 3), Category::System),
+        (frame("nativeFn", "", 0), Category::System),
+        (
+            frame("runMain", "node:internal/main/run_main_module", 10),
+            Category::System,
+        ),
+        (frame("readFileSync", "node:fs", 10), Category::System),
+        (
+            frame("old", "internal/modules/cjs/loader.js", 10),
+            Category::System,
+        ),
+        (
+            frame("ext", "chrome-extension://abc/x.js", 1),
+            Category::System,
+        ),
+        (
+            frame("ext2", "extensions::SafeBuiltins", 1),
+            Category::System,
+        ),
+        (
+            frame("lib", "file:///w/node_modules/x/i.js", 1),
+            Category::Module,
+        ),
+        (
+            frame("win", "file:///C:/w/node_modules/x/i.js", 1),
+            Category::Module,
+        ),
+        (
+            frame("winpath", r"C:\\w\\node_modules\\x\\i.js", 1),
+            Category::Module,
+        ),
+        (frame("mine", "file:///w/src/a.js", 1), Category::User),
+        (
+            frame("(anonymous)", "file:///w/src/b.js", 1),
+            Category::User,
+        ),
+        (frame("", "https://example.com/app.js", 1), Category::User),
+    ];
+    let nodes: Vec<String> = frames
+        .iter()
+        .enumerate()
+        .map(|(i, (cf, _))| format!(r#"{{"id":{},"callFrame":{cf}}}"#, i + 1))
+        .collect();
+    let json = format!(
+        r#"{{"nodes":[{}],"startTime":0,"endTime":1,"samples":[1],"timeDeltas":[0]}}"#,
+        nodes.join(",")
+    );
+    let m = CallTreeModel::from_cpu_profile(json.as_bytes()).unwrap();
+    for (i, (cf, expected)) in frames.iter().enumerate() {
+        assert_eq!(m.locations().category[i], *expected, "{cf}");
+    }
+
+    // With $vscode: a source path inside node_modules makes it a Module, and
+    // a location without candidates (no source) is a Module too.
+    let p = br#"{"nodes":[
+      {"id":1,"callFrame":{"functionName":"a","scriptId":"1","url":"file:///w/out/a.js","lineNumber":1,"columnNumber":1},"locationId":0},
+      {"id":2,"callFrame":{"functionName":"b","scriptId":"1","url":"file:///w/out/b.js","lineNumber":1,"columnNumber":1},"locationId":1,"parent":1}
+    ],"startTime":0,"endTime":1,"samples":[2],"timeDeltas":[0],
+    "$vscode":{"rootPath":"/w","locations":[
+      {"callFrame":{"functionName":"a","scriptId":"1","url":"file:///w/out/a.js","lineNumber":1,"columnNumber":1},"locations":[{"lineNumber":2,"columnNumber":2,"source":{"name":"a.ts","path":"/w/node_modules/lib/a.ts","sourceReference":0}}]},
+      {"callFrame":{"functionName":"b","scriptId":"1","url":"file:///w/out/b.js","lineNumber":1,"columnNumber":1},"locations":[]}
+    ]}}"#;
+    let m = CallTreeModel::from_cpu_profile(p).unwrap();
+    assert_eq!(
+        m.locations().category,
+        vec![Category::Module, Category::Module]
+    );
+
+    if let Some(bytes) = fixture("tsc-large.cpuprofile") {
+        let m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+        let t = m.locations();
+        let find =
+            |pred: &dyn Fn(usize) -> bool| (0..t.len()).filter(|&l| pred(l)).collect::<Vec<_>>();
+        let run_main = find(&|l| t.url[l] == "node:internal/main/run_main_module");
+        assert!(!run_main.is_empty());
+        assert!(run_main.iter().all(|&l| t.category[l] == Category::System));
+        let tsc = find(&|l| t.url[l].ends_with("node_modules/typescript/lib/tsc.js"));
+        assert!(!tsc.is_empty());
+        assert!(tsc.iter().all(|&l| t.category[l] == Category::Module));
+        assert!(find(&|l| t.url[l].starts_with("node:"))
+            .iter()
+            .all(|&l| t.category[l] == Category::System));
     }
 }

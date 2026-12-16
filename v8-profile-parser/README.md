@@ -44,8 +44,13 @@ Values are microseconds for CPU profiles and bytes for heap profiles.
   call frame's url converted to a path (`file:///` URLs become paths), as in
   vscode-js-profile-core. The best `src` follows `getBestLocation` (with a
   `rootPath`, the first on-disk candidate gets a `relativePath`); `src` is
-  `None` when the best candidate has no path (e.g. `(program)`). Categories
-  follow `categorize`. Empty function names are shown as `(anonymous)`.
+  `None` when the best candidate has no path (e.g. `(program)`). Empty
+  function names are shown as `(anonymous)`.
+- **Categories.** System: `lineNumber < 0`, a parenthesized name such as
+  `(program)`, `(idle)`, `(garbage collector)` or `(root)`, an empty url
+  (native code), or a runtime-internal url (`node:`, `internal/`,
+  `chrome-extension:`, `extensions::`). Module: url or source path containing
+  `node_modules`, or no source location. User: everything else.
 - **The `(root)` node** (a root named `(root)` with no self value) is not
   shown: its children are the roots of the views and the flame chart.
 - **Deep stacks.** Nothing recurses per stack frame: the heap profile's nested

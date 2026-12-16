@@ -80,11 +80,27 @@ impl LocationTable {
     }
 }
 
-/// Port of `categorize`.
-fn categorize(line_number: i32, url: &str, has_src: bool) -> Category {
-    if line_number < 0 {
+/// URL prefixes of runtime-internal scripts.
+const INTERNAL_URL_PREFIXES: &[&str] = &["node:", "internal/", "chrome-extension:", "extensions::"];
+
+/// Categorizes a location (extends `categorize` from vscode-js-profile-core):
+/// - System: synthetic frames (`lineNumber < 0`, or a parenthesized name such
+///   as `(program)`/`(idle)`/`(garbage collector)`/`(root)`), native frames
+///   (empty url) and runtime internals (`node:`, `internal/`, extensions).
+/// - Module: url or source path inside `node_modules`, or no source.
+/// - User: everything else.
+fn categorize(cf: &RawCallFrame, src: Option<&SourceLocation>) -> Category {
+    let name = cf.function_name.as_ref();
+    let synthetic_name =
+        name.len() > 2 && name.starts_with('(') && name.ends_with(')') && name != "(anonymous)";
+    if cf.line_number < 0
+        || synthetic_name
+        || cf.url.is_empty()
+        || INTERNAL_URL_PREFIXES.iter().any(|p| cf.url.starts_with(p))
+    {
         Category::System
-    } else if url.contains("node_modules") || !has_src {
+    } else if cf.url.contains("node_modules") || src.is_none_or(|s| s.path.contains("node_modules"))
+    {
         Category::Module
     } else {
         Category::User
@@ -200,11 +216,11 @@ impl<'a> LocationBuilder<'a> {
     }
 
     fn push(&mut self, cf: &RawCallFrame, candidates: &[Candidate]) -> u32 {
-        let src = best_location(self.root_path.as_deref(), candidates);
+        let src =
+            best_location(self.root_path.as_deref(), candidates).filter(|s| !s.path.is_empty());
         let t = &mut self.table;
         let id = t.len() as u32;
-        t.category
-            .push(categorize(cf.line_number, &cf.url, src.is_some()));
+        t.category.push(categorize(cf, src.as_ref()));
         t.function_name.push(if cf.function_name.is_empty() {
             "(anonymous)".to_string()
         } else {
@@ -214,7 +230,7 @@ impl<'a> LocationBuilder<'a> {
         t.script_id.push(cf.script_id.to_string());
         t.line_number.push(cf.line_number);
         t.column_number.push(cf.column_number);
-        t.src.push(src.filter(|s| !s.path.is_empty()));
+        t.src.push(src);
         id
     }
 
