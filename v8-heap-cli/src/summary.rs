@@ -3,68 +3,51 @@ use std::fmt::Write;
 use crate::cli::{Format, SortBy};
 use num_format::{Locale, ToFormattedString};
 use serde_json::json;
-use v8_heap_parser::{ClassGroup, Graph, Node};
+use v8_heap_parser::{ClassGroup, HeapSnapshot};
 
-struct TopLevelGroup<'a> {
-    group: &'a ClassGroup,
-    root: &'a Node,
+/// Something printable in the summary tree: a class group or a node.
+enum Item<'a> {
+    Group(&'a ClassGroup),
+    Node(u32),
 }
 
-struct NodeWithSize<'a> {
-    retained_size: u64,
-    index: usize,
-    node: &'a Node,
-}
-
-trait SummarizableNode {
-    fn id(&self) -> u64;
-    fn children(&self, graph: &Graph) -> Vec<usize>;
-    fn name(&self) -> &str;
-    fn retained_size(&self) -> u64;
-    fn shallow_size(&self) -> u64;
-}
-
-impl<'a> SummarizableNode for TopLevelGroup<'a> {
-    fn id(&self) -> u64 {
-        self.group.index as u64
+impl Item<'_> {
+    fn id(&self, graph: &HeapSnapshot) -> u64 {
+        match self {
+            Item::Group(g) => u64::from(g.key),
+            Item::Node(i) => u64::from(graph.node_id(*i)),
+        }
     }
 
-    fn children(&self, _graph: &Graph) -> Vec<usize> {
-        self.group.nodes.clone()
+    fn children(&self, graph: &HeapSnapshot) -> Vec<u32> {
+        match self {
+            Item::Group(g) => graph.aggregates().members(g).to_vec(),
+            Item::Node(i) => graph
+                .visible_edges(*i)
+                .map(|e| graph.edge_target(e))
+                .collect(),
+        }
     }
 
-    fn name(&self) -> &str {
-        self.root.class_name()
+    fn name(&self, graph: &HeapSnapshot) -> String {
+        match self {
+            Item::Group(g) => graph.class_key_name(g.key).to_string(),
+            Item::Node(i) => graph.node_name(*i).into_owned(),
+        }
     }
 
-    fn retained_size(&self) -> u64 {
-        self.group.retained_size
+    fn retained_size(&self, graph: &HeapSnapshot) -> u64 {
+        match self {
+            Item::Group(g) => g.retained_size,
+            Item::Node(i) => graph.retained_size(*i),
+        }
     }
 
-    fn shallow_size(&self) -> u64 {
-        self.group.self_size
-    }
-}
-
-impl<'a> SummarizableNode for NodeWithSize<'a> {
-    fn id(&self) -> u64 {
-        self.node.id as u64
-    }
-
-    fn children(&self, graph: &Graph) -> Vec<usize> {
-        graph.children(self.index)
-    }
-
-    fn name(&self) -> &str {
-        self.node.name()
-    }
-
-    fn retained_size(&self) -> u64 {
-        self.retained_size
-    }
-
-    fn shallow_size(&self) -> u64 {
-        self.node.self_size
+    fn shallow_size(&self, graph: &HeapSnapshot) -> u64 {
+        match self {
+            Item::Group(g) => g.self_size,
+            Item::Node(i) => graph.self_size(*i),
+        }
     }
 }
 
@@ -75,11 +58,11 @@ pub enum QueryOpt {
 }
 
 impl QueryOpt {
-    fn test(&self, order_index: usize, node: &impl SummarizableNode) -> bool {
+    fn test(&self, order_index: usize, graph: &HeapSnapshot, item: &Item) -> bool {
         match self {
             QueryOpt::Top(n) => order_index < *n,
-            QueryOpt::Id(i) => *i == node.id(),
-            QueryOpt::Name(n) => node.name() == n,
+            QueryOpt::Id(i) => *i == item.id(graph),
+            QueryOpt::Name(n) => item.name(graph) == *n,
         }
     }
 }
@@ -90,72 +73,48 @@ pub struct SummaryOptions<'a> {
     /// Output format.
     pub format: Format,
     /// Graph to display
-    pub graph: &'a Graph,
+    pub graph: &'a HeapSnapshot,
     /// List of queries to apply at each level of the graph.
     pub query: Vec<QueryOpt>,
-    /// Skip calculation of retained sizes.
+    /// Hide retained sizes.
     pub no_retained: bool,
 }
 
 pub fn print_summary(opts: &SummaryOptions) -> String {
     let groups = opts
         .graph
-        .get_class_groups(opts.no_retained)
+        .aggregates()
+        .groups()
         .iter()
-        .map(|g| TopLevelGroup {
-            group: g,
-            root: opts.graph.get_node(g.nodes[0]).unwrap(),
-        })
+        .map(Item::Group)
         .collect::<Vec<_>>();
 
     let mut output = String::with_capacity(1024);
-    format_print_start(&mut output, opts.format);
-    print_summary_inner(
-        opts.graph,
-        opts.sort_by,
-        opts.format,
-        &groups,
-        &opts.query,
-        0,
-        &mut output,
-    );
-    format_print_end(&mut output, opts.format);
-
+    if let Format::Json = opts.format {
+        output.push('[');
+    }
+    print_summary_inner(opts, &groups, 0, &mut output);
+    if let Format::Json = opts.format {
+        output.push_str("]\n");
+    }
     output
 }
 
-fn format_print_start(output: &mut String, format: Format) {
-    if let Format::Json = format {
-        output.push('[');
-    }
-}
-fn format_print_end(output: &mut String, format: Format) {
-    if let Format::Json = format {
-        output.push_str("]\n");
-    }
-}
-
-fn format_print_children_start(output: &mut String, format: Format) {
-    if let Format::Json = format {
-        output.pop(); // remove last '{'
-        output.push_str(",\"children\":[");
-    }
-}
-fn format_print_children_end(output: &mut String, format: Format) {
-    if let Format::Json = format {
-        output.push_str("]}");
-    }
-}
-
 fn format_print_node(
+    opts: &SummaryOptions,
     order_index: usize,
-    node: &impl SummarizableNode,
-    format: Format,
+    item: &Item,
     depth: usize,
     output: &mut String,
     num_children: usize,
 ) {
-    match format {
+    let graph = opts.graph;
+    let retained = if opts.no_retained {
+        0
+    } else {
+        item.retained_size(graph)
+    };
+    match opts.format {
         Format::Json => {
             if order_index > 0 {
                 output.push(',');
@@ -164,88 +123,78 @@ fn format_print_node(
                 output,
                 "{}",
                 json!({
-                  "name": node.name(),
-                  "self_size": node.shallow_size(),
-                  "retained_size": node.retained_size(),
-                  "id": node.id(),
+                  "name": item.name(graph),
+                  "self_size": item.shallow_size(graph),
+                  "retained_size": retained,
+                  "id": item.id(graph),
                 })
             )
             .unwrap();
         }
         Format::Text => {
-            let name = node.name();
+            let name = item.name(graph);
             for _ in 0..depth {
                 output.push('\t');
             }
 
             output.push_str(&format!("{}. ", order_index + 1));
-            if name.len() > 50 {
-                output.push_str(&name[0..50]);
+            if name.chars().count() > 50 {
+                output.extend(name.chars().take(50));
                 output.push('…');
             } else {
-                output.push_str(name);
+                output.push_str(&name);
             }
             output.push_str(" self size ");
-            output.push_str(&node.shallow_size().to_formatted_string(&Locale::en));
-            output.push_str(" / retained size ");
-            output.push_str(&node.retained_size().to_formatted_string(&Locale::en));
+            output.push_str(&item.shallow_size(graph).to_formatted_string(&Locale::en));
+            if !opts.no_retained {
+                output.push_str(" / retained size ");
+                output.push_str(&retained.to_formatted_string(&Locale::en));
+            }
 
             if num_children > 0 {
                 output.push_str(&format!(" x{}", num_children));
             }
-            output.push_str(&format!(" @ {}\n", node.id()));
+            output.push_str(&format!(" @ {}\n", item.id(graph)));
         }
     }
 }
 
-fn print_summary_inner<T>(
-    graph: &Graph,
-    sort_by: SortBy,
-    format: Format,
-    nodes: &[T],
-    query: &[QueryOpt],
-    depth: usize,
-    output: &mut String,
-) where
-    T: SummarizableNode,
-{
-    let mut node_indexes = (0..nodes.len()).collect::<Vec<_>>();
-    match sort_by {
+fn print_summary_inner(opts: &SummaryOptions, items: &[Item], depth: usize, output: &mut String) {
+    let graph = opts.graph;
+    let mut order = (0..items.len()).collect::<Vec<_>>();
+    match opts.sort_by {
         SortBy::ShallowSize => {
-            node_indexes.sort_by_key(|g| std::cmp::Reverse(nodes[*g].shallow_size()))
+            order.sort_by_key(|&i| std::cmp::Reverse(items[i].shallow_size(graph)))
         }
         SortBy::RetainedSize => {
-            node_indexes.sort_by_key(|g| std::cmp::Reverse(nodes[*g].retained_size()))
+            order.sort_by_key(|&i| std::cmp::Reverse(items[i].retained_size(graph)))
         }
     }
 
-    let this_query = query.get(depth).unwrap();
+    let Some(this_query) = opts.query.get(depth) else {
+        return;
+    };
 
     let mut order_index = 0;
-    for (i, index) in node_indexes.iter().enumerate() {
-        let node = &nodes[*index];
-        if !this_query.test(i, node) {
+    for (i, &index) in order.iter().enumerate() {
+        let item = &items[index];
+        if !this_query.test(i, graph, item) {
             continue;
         }
 
-        let children = node.children(graph);
-        format_print_node(order_index, node, format, depth, output, children.len());
+        let children = item.children(graph);
+        format_print_node(opts, order_index, item, depth, output, children.len());
         order_index += 1;
 
-        if depth + 1 < query.len() {
-            let children: Vec<NodeWithSize> = children
-                .into_iter()
-                .map(|i| NodeWithSize {
-                    index: i,
-                    node: graph.get_node(i).unwrap(),
-                    retained_size: graph.retained_size(i),
-                })
-                .collect();
-
-            if !children.is_empty() {
-                format_print_children_start(output, format);
-                print_summary_inner(graph, sort_by, format, &children, query, depth + 1, output);
-                format_print_children_end(output, format);
+        if depth + 1 < opts.query.len() && !children.is_empty() {
+            let children: Vec<Item> = children.into_iter().map(Item::Node).collect();
+            if let Format::Json = opts.format {
+                output.pop(); // remove last '}'
+                output.push_str(",\"children\":[");
+            }
+            print_summary_inner(opts, &children, depth + 1, output);
+            if let Format::Json = opts.format {
+                output.push_str("]}");
             }
         }
     }

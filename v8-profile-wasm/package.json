@@ -1,0 +1,19 @@
+{
+  "name": "@vscode/v8-profile-wasm",
+  "version": "0.1.0",
+  "description": "WebAssembly models for V8 CPU profiles, heap profiles and heap snapshots",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/microsoft/vscode-v8-heap-tools.git"
+  },
+  "type": "module",
+  "main": "pkg/v8_profile_wasm.js",
+  "types": "pkg/v8_profile_wasm.d.ts",
+  "files": ["pkg/v8_profile_wasm.js", "pkg/v8_profile_wasm.d.ts", "pkg/v8_profile_wasm_bg.wasm", "pkg/v8_profile_wasm_bg.wasm.d.ts"],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepack": "node build.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}
