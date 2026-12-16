@@ -41,7 +41,7 @@ The method names, arguments and result shapes are documented in the visualizer's
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked   # must match the wasm-bindgen version in Cargo.toml
 node build.mjs          # release build into pkg/ (--dev for a debug build)
-node --test test/       # tests against the built package
+npm test                # tests against the built package
 ```
 
 `npm pack` and `npm publish` build the package first, through `prepack`.

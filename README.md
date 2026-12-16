@@ -35,7 +35,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 node v8-profile-wasm/build.mjs        # outputs v8-profile-wasm/pkg
-node --test v8-profile-wasm/test/
+node --test "v8-profile-wasm/test/*.test.mjs"
 ```
 
 Fixtures live in `fixtures/`. Larger ones are generated and gitignored, and tests that need them skip themselves. `node fixtures/generate.mjs` writes `medium.heapsnapshot` and `large.heapprofile`. Add `--tsc <path to typescript/bin/tsc> [--project <tsconfig>]` to also write `tsc-large.cpuprofile`. See the header of the script for the other fixtures, such as `large.heapsnapshot`. `fixtures/devtools-reference.mjs` runs Chrome DevTools' own heap snapshot code to produce the reference numbers that the heap parser is tested against.

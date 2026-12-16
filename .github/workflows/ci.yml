@@ -47,6 +47,6 @@ jobs:
 
       # Tests that need gitignored (generated) fixtures skip themselves.
       - name: Test bindings
-        run: node --test v8-profile-wasm/test/
+        run: node --test "v8-profile-wasm/test/*.test.mjs"
         env:
           SKIP_BUILD: '1'
