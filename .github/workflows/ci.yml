@@ -1,4 +1,4 @@
-name: Rust CI
+name: CI
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  build:
+  rust:
     runs-on: ubuntu-latest
 
     steps:
@@ -19,7 +19,31 @@ jobs:
           components: clippy
 
       - name: Run tests
-        run: cargo test
+        run: cargo test --workspace
 
       - name: Run clippy
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  wasm:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+
+      # Must match the `wasm-bindgen` version pinned in v8-profile-wasm/Cargo.toml.
+      - name: Install wasm-bindgen-cli
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+
+      - name: Build package
+        run: node v8-profile-wasm/build.mjs
+
+      # Tests that need gitignored (generated) fixtures skip themselves.
+      - name: Test bindings
+        run: node --test v8-profile-wasm/test/
+        env:
+          SKIP_BUILD: '1'

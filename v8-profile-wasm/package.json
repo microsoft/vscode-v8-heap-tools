@@ -13,6 +13,7 @@
   "files": ["pkg/v8_profile_wasm.js", "pkg/v8_profile_wasm.d.ts", "pkg/v8_profile_wasm_bg.wasm", "pkg/v8_profile_wasm_bg.wasm.d.ts"],
   "scripts": {
     "build": "node build.mjs",
-    "prepack": "node build.mjs"
+    "prepack": "node build.mjs",
+    "test": "node --test test/"
   }
 }

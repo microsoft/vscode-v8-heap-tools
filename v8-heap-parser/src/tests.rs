@@ -347,6 +347,35 @@ fn root_in_the_middle() {
 }
 
 #[test]
+fn find_by_id_sorted_and_unsorted() {
+    // Ids are normally increasing, except for a short tail of nodes that V8
+    // appends at the end.
+    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    assert_eq!(s.sorted_id_prefix_for_test(), 17627);
+    for i in (0..s.node_count() as u32).step_by(7) {
+        assert_eq!(s.find_by_id(u64::from(s.node_id(i))), Some(i));
+    }
+    let max = (0..s.node_count() as u32).map(|i| s.node_id(i)).max().unwrap();
+    assert_eq!(s.find_by_id(u64::from(max) + 1), None);
+    assert_eq!(s.find_by_id(u64::MAX), None);
+
+    // Unsorted and duplicated ids; the first node with a given id wins.
+    let json = r#"{"snapshot":{"meta":{"node_fields":["type","name","id","self_size","edge_count"],
+        "node_types":[["hidden","array","string","object","code","closure","regexp","number","native","synthetic"]],
+        "edge_fields":["type","name_or_index","to_node"],
+        "edge_types":[["context","element","property","internal","hidden","shortcut","weak"]]}},
+        "nodes":[9,0,9,0,0, 3,1,5,7,0, 3,1,7,7,0, 3,1,5,7,0],
+        "edges":[],
+        "strings":["", "A"]}"#;
+    let s = parse_slice(json.as_bytes()).unwrap();
+    assert_eq!(s.sorted_id_prefix_for_test(), 1);
+    assert_eq!(s.find_by_id(9), Some(0));
+    assert_eq!(s.find_by_id(7), Some(2));
+    assert_eq!(s.find_by_id(5), Some(1));
+    assert_eq!(s.find_by_id(1), None);
+}
+
+#[test]
 fn detached_dom_classification() {
     let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let by_id = |id| s.find_by_id(id).unwrap();

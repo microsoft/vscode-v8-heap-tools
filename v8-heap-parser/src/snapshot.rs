@@ -5,7 +5,7 @@
 //! (devtools-frontend `front_end/entrypoints/heap_snapshot_worker`), so that
 //! sizes, distances and class names match what DevTools shows.
 
-use std::{borrow::Cow, collections::HashMap, ops::Range};
+use std::{borrow::Cow, collections::HashMap, ops::Range, sync::OnceLock};
 
 use regex_lite::Regex;
 
@@ -214,6 +214,10 @@ pub struct HeapSnapshot {
     extra_native_bytes: u64,
     detached_count: usize,
     timings: Vec<(&'static str, f64)>,
+    /// Length of the strictly increasing prefix of `node_id`.
+    sorted_id_prefix: usize,
+    /// Sorted `(id, node index)` for nodes after that prefix, built on first use.
+    id_tail_index: OnceLock<Vec<(u32, u32)>>,
 }
 
 /// Recognizes WeakMap ephemeron edge names, which look like
@@ -387,7 +391,10 @@ impl HeapSnapshot {
             extra_native_bytes: raw.extra_native_bytes,
             detached_count: 0,
             timings: Vec::new(),
+            sorted_id_prefix: 0,
+            id_tail_index: OnceLock::new(),
         };
+        s.sorted_id_prefix = 1 + s.node_id.windows(2).take_while(|w| w[0] < w[1]).count();
         timer.lap("validate");
 
         s.build_retainers();
@@ -672,12 +679,37 @@ impl HeapSnapshot {
         })
     }
 
-    /// Finds a node by its V8 object id (`@123`).
-    pub fn find_by_id(&self, id: u64) -> Option<u32> {
-        let id = u32::try_from(id).ok()?;
-        self.node_id.iter().position(|&x| x == id).map(|p| p as u32)
+    #[cfg(test)]
+    pub(crate) fn sorted_id_prefix_for_test(&self) -> usize {
+        self.sorted_id_prefix
     }
 
+    /// Finds a node by its V8 object id (`@123`) in O(log n).
+    ///
+    /// V8 assigns increasing ids, so nodes normally form a sorted prefix,
+    /// sometimes followed by a short unsorted tail (e.g. V8's synthetic
+    /// number nodes or embedder nodes). The prefix is binary searched; the
+    /// tail gets a sorted index built on first use. As in DevTools, the
+    /// first node with a duplicated id wins.
+    pub fn find_by_id(&self, id: u64) -> Option<u32> {
+        let id = u32::try_from(id).ok()?;
+        let prefix = &self.node_id[..self.sorted_id_prefix];
+        if let Ok(p) = prefix.binary_search(&id) {
+            return Some(p as u32);
+        }
+        if self.sorted_id_prefix == self.node_id.len() {
+            return None;
+        }
+        let tail = self.id_tail_index.get_or_init(|| {
+            let mut v: Vec<(u32, u32)> = (self.sorted_id_prefix..self.node_id.len())
+                .map(|i| (self.node_id[i], i as u32))
+                .collect();
+            v.sort_unstable();
+            v
+        });
+        let p = tail.partition_point(|&(x, _)| x < id);
+        tail.get(p).filter(|&&(x, _)| x == id).map(|&(_, i)| i)
+    }
     /// Class aggregates over all nodes (the DevTools summary view).
     pub fn aggregates(&self) -> &Aggregates {
         &self.aggregates
@@ -716,6 +748,7 @@ impl HeapSnapshot {
             + v(&self.dominated)
             + self.classes.heap_size()
             + self.aggregates.heap_size()
+            + self.id_tail_index.get().map_or(0, |v| v.capacity() * 8)
     }
 
     // ---------------------------------------------------------------------

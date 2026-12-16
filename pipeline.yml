@@ -16,22 +16,22 @@ resources:
 
 parameters:
   - name: publishPackage
-    displayName: 🚀 Publish v8-heap-parser
+    displayName: 🚀 Publish @vscode/v8-profile-wasm
     type: boolean
     default: false
 
   - name: channel
     displayName: 🚀 Rust channel
     type: string
-    default: 1.76
+    default: 1.90
 
 extends:
   template: azure-pipelines/npm-package/pipeline.yml@templates
   parameters:
     npmPackages:
-      - name: v8-heap-parser
+      - name: v8-profile-wasm
         ghCreateTag: false
-        workingDirectory: v8-heap-parser
+        workingDirectory: v8-profile-wasm
 
         buildSteps:
           - task: RustInstaller@1
@@ -44,10 +44,11 @@ extends:
               addToPath: true
             displayName: Install Rust
 
-          - script: cargo install wasm-pack
-            displayName: 🦀 Install wasm-pack
+          # Must match the `wasm-bindgen` version pinned in v8-profile-wasm/Cargo.toml.
+          - script: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+            displayName: 🦀 Install wasm-bindgen-cli
 
-          # compile is done in `prepack`
+          # The package is built by `node build.mjs` in `prepack`.
 
         testPlatforms:
           - name: Linux
@@ -63,10 +64,17 @@ extends:
               addToPath: true
             displayName: Install Rust
 
-          - script: cd .. && cargo test
+          - script: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+            displayName: 🦀 Install wasm-bindgen-cli
+
+          - script: cd .. && cargo test --workspace
             displayName: 🦀 Test
 
-          - script: cd .. && cargo test
+          - script: cd .. && cargo clippy --workspace --all-targets -- -D warnings
             displayName: 📎 Clippy
+
+          # Builds the wasm package, then runs the Node binding tests.
+          - script: npm test
+            displayName: 🧪 Test wasm bindings
 
         publishPackage: ${{ parameters.publishPackage }}
