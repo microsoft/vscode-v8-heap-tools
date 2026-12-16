@@ -1,0 +1,4213 @@
+{
+ "generator": "chrome-devtools-frontend@1.0.1763861",
+ "nodeCount": 17716,
+ "edgeCount": 65281,
+ "rootIndex": 0,
+ "totalSize": 734404,
+ "detachedCount": 0,
+ "classGroups": [
+  {
+   "name": "(system)",
+   "count": 3662,
+   "selfSize": 209328,
+   "retainedSize": 264008,
+   "distance": 2
+  },
+  {
+   "name": "(compiled code)",
+   "count": 4013,
+   "selfSize": 246576,
+   "retainedSize": 252680,
+   "distance": 3
+  },
+  {
+   "name": "DedicatedWorkerGlobalScope / lvce://-/packages/syntax-highlighting-worker/dist/syntaxHighlightingWorkerMain.js",
+   "count": 1,
+   "selfSize": 10372,
+   "retainedSize": 181596,
+   "distance": 1
+  },
+  {
+   "name": "Function",
+   "count": 1613,
+   "selfSize": 49400,
+   "retainedSize": 104696,
+   "distance": 2
+  },
+  {
+   "name": "(string)",
+   "count": 3403,
+   "selfSize": 91496,
+   "retainedSize": 91496,
+   "distance": 3
+  },
+  {
+   "name": "(object shape)",
+   "count": 1323,
+   "selfSize": 74508,
+   "retainedSize": 76188,
+   "distance": 2
+  },
+  {
+   "name": "Object / ",
+   "count": 1,
+   "selfSize": 1800,
+   "retainedSize": 75960,
+   "distance": 1
+  },
+  {
+   "name": "DedicatedWorkerGlobalScope",
+   "count": 5,
+   "selfSize": 5968,
+   "retainedSize": 66320,
+   "distance": 2
+  },
+  {
+   "name": "(array)",
+   "count": 34,
+   "selfSize": 25320,
+   "retainedSize": 59060,
+   "distance": 4
+  },
+  {
+   "name": "system / Context",
+   "count": 7,
+   "selfSize": 644,
+   "retainedSize": 11136,
+   "distance": 5
+  },
+  {
+   "name": "Generator",
+   "count": 1,
+   "selfSize": 228,
+   "retainedSize": 6632,
+   "distance": 5
+  },
+  {
+   "name": "Object",
+   "count": 25,
+   "selfSize": 3592,
+   "retainedSize": 4800,
+   "distance": 3
+  },
+  {
+   "name": "{constructor, toString, toDateString, toTimeString, toISOString, toUTCString, toGMTString, getDate, setDate, getDay}",
+   "count": 2,
+   "selfSize": 432,
+   "retainedSize": 4328,
+   "distance": 3
+  },
+  {
+   "name": "Array",
+   "count": 7,
+   "selfSize": 576,
+   "retainedSize": 4304,
+   "distance": 3
+  },
+  {
+   "name": "Math",
+   "count": 2,
+   "selfSize": 408,
+   "retainedSize": 3536,
+   "distance": 2
+  },
+  {
+   "name": "{constructor, buffer, get buffer, byteLength, get byteLength, byteOffset, get byteOffset, length, get length}",
+   "count": 2,
+   "selfSize": 312,
+   "retainedSize": 3472,
+   "distance": 4
+  },
+  {
+   "name": "Error",
+   "count": 24,
+   "selfSize": 724,
+   "retainedSize": 3368,
+   "distance": 3
+  },
+  {
+   "name": "{<symbol Symbol.iterator>, constructor, get constructor, set constructor, reduce, toArray, forEach, some, every, find}",
+   "count": 2,
+   "selfSize": 144,
+   "retainedSize": 3288,
+   "distance": 3
+  },
+  {
+   "name": "String",
+   "count": 2,
+   "selfSize": 480,
+   "retainedSize": 3224,
+   "distance": 3
+  },
+  {
+   "name": "TypedArray",
+   "count": 22,
+   "selfSize": 616,
+   "retainedSize": 2992,
+   "distance": 3
+  },
+  {
+   "name": "console",
+   "count": 2,
+   "selfSize": 244,
+   "retainedSize": 2804,
+   "distance": 2
+  },
+  {
+   "name": "DataView",
+   "count": 2,
+   "selfSize": 216,
+   "retainedSize": 2344,
+   "distance": 3
+  },
+  {
+   "name": "Intl.Locale",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 2320,
+   "distance": 4
+  },
+  {
+   "name": "{constructor, getColumnNumber, getEnclosingColumnNumber, getEnclosingLineNumber, getEvalOrigin, getFileName, getFunction}",
+   "count": 2,
+   "selfSize": 240,
+   "retainedSize": 2192,
+   "distance": 5
+  },
+  {
+   "name": "Intl",
+   "count": 2,
+   "selfSize": 144,
+   "retainedSize": 2000,
+   "distance": 2
+  },
+  {
+   "name": "ArrayBuffer",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 1792,
+   "distance": 3
+  },
+  {
+   "name": "MessagePort",
+   "count": 5,
+   "selfSize": 608,
+   "retainedSize": 1544,
+   "distance": 5
+  },
+  {
+   "name": "Set",
+   "count": 2,
+   "selfSize": 192,
+   "retainedSize": 1480,
+   "distance": 3
+  },
+  {
+   "name": "Atomics",
+   "count": 2,
+   "selfSize": 168,
+   "retainedSize": 1344,
+   "distance": 2
+  },
+  {
+   "name": "EventListener",
+   "count": 5,
+   "selfSize": 360,
+   "retainedSize": 1232,
+   "distance": 6
+  },
+  {
+   "name": "Reflect",
+   "count": 2,
+   "selfSize": 168,
+   "retainedSize": 1232,
+   "distance": 2
+  },
+  {
+   "name": "Pending activities",
+   "count": 1,
+   "selfSize": 40,
+   "retainedSize": 1224,
+   "distance": 100000002
+  },
+  {
+   "name": "Ipc",
+   "count": 3,
+   "selfSize": 144,
+   "retainedSize": 1168,
+   "distance": 8
+  },
+  {
+   "name": "SharedArrayBuffer",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 1144,
+   "distance": 3
+  },
+  {
+   "name": "EventTarget",
+   "count": 5,
+   "selfSize": 388,
+   "retainedSize": 1112,
+   "distance": 3
+  },
+  {
+   "name": "V8EventListener",
+   "count": 5,
+   "selfSize": 200,
+   "retainedSize": 1016,
+   "distance": 7
+  },
+  {
+   "name": "Event",
+   "count": 1,
+   "selfSize": 972,
+   "retainedSize": 1012,
+   "distance": 4
+  },
+  {
+   "name": "Generator",
+   "count": 4,
+   "selfSize": 484,
+   "retainedSize": 888,
+   "distance": 4
+  },
+  {
+   "name": "{constructor, <symbol Symbol.toStringTag>, resolvedOptions, adoptText, get adoptText, first, get first, next, get next}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 872,
+   "distance": 4
+  },
+  {
+   "name": "WebAssembly",
+   "count": 2,
+   "selfSize": 184,
+   "retainedSize": 848,
+   "distance": 2
+  },
+  {
+   "name": "WorkerGlobalScope",
+   "count": 1,
+   "selfSize": 84,
+   "retainedSize": 820,
+   "distance": 3
+  },
+  {
+   "name": "Generator",
+   "count": 1,
+   "selfSize": 108,
+   "retainedSize": 800,
+   "distance": 9
+  },
+  {
+   "name": "{constructor}",
+   "count": 7,
+   "selfSize": 276,
+   "retainedSize": 780,
+   "distance": 2
+  },
+  {
+   "name": "Number",
+   "count": 2,
+   "selfSize": 120,
+   "retainedSize": 736,
+   "distance": 3
+  },
+  {
+   "name": "Intl.DateTimeFormat",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 736,
+   "distance": 4
+  },
+  {
+   "name": "Intl.NumberFormat",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 736,
+   "distance": 4
+  },
+  {
+   "name": "RegExp",
+   "count": 7,
+   "selfSize": 588,
+   "retainedSize": 688,
+   "distance": 7
+  },
+  {
+   "name": "{at, copyWithin, entries, fill, find, findIndex, findLast, findLastIndex, flat, flatMap, includes, keys, toReversed}",
+   "count": 2,
+   "selfSize": 168,
+   "retainedSize": 664,
+   "distance": 4
+  },
+  {
+   "name": "(symbol)",
+   "count": 15,
+   "selfSize": 240,
+   "retainedSize": 656,
+   "distance": 3
+  },
+  {
+   "name": "Symbol",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 656,
+   "distance": 3
+  },
+  {
+   "name": "{constructor, __defineGetter__, __defineSetter__, hasOwnProperty, __lookupGetter__, __lookupSetter__, isPrototypeOf}",
+   "count": 2,
+   "selfSize": 144,
+   "retainedSize": 592,
+   "distance": 3
+  },
+  {
+   "name": "Promise",
+   "count": 4,
+   "selfSize": 152,
+   "retainedSize": 552,
+   "distance": 3
+  },
+  {
+   "name": "BigInt",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 552,
+   "distance": 3
+  },
+  {
+   "name": "Intl.ListFormat",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 552,
+   "distance": 4
+  },
+  {
+   "name": "Intl.PluralRules",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 552,
+   "distance": 4
+  },
+  {
+   "name": "Intl.RelativeTimeFormat",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 552,
+   "distance": 4
+  },
+  {
+   "name": "JSON",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 552,
+   "distance": 2
+  },
+  {
+   "name": "Iterator Helper",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 544,
+   "distance": 5
+  },
+  {
+   "name": "{next, return}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 520,
+   "distance": 5
+  },
+  {
+   "name": "AsyncGenerator",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 496,
+   "distance": 4
+  },
+  {
+   "name": "Intl.Collator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 456,
+   "distance": 4
+  },
+  {
+   "name": "Async-from-Sync Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 432,
+   "distance": 5
+  },
+  {
+   "name": "FinalizationRegistry",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 432,
+   "distance": 3
+  },
+  {
+   "name": "Intl.DisplayNames",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 432,
+   "distance": 4
+  },
+  {
+   "name": "Intl.Segmenter",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 432,
+   "distance": 4
+  },
+  {
+   "name": "Map",
+   "count": 2,
+   "selfSize": 144,
+   "retainedSize": 424,
+   "distance": 3
+  },
+  {
+   "name": "MessageEvent",
+   "count": 3,
+   "selfSize": 356,
+   "retainedSize": 396,
+   "distance": 3
+  },
+  {
+   "name": "{containing, <symbol Symbol.iterator>}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 384,
+   "distance": 5
+  },
+  {
+   "name": "Module",
+   "count": 1,
+   "selfSize": 104,
+   "retainedSize": 380,
+   "distance": 8
+  },
+  {
+   "name": "WebAssembly.Table",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 376,
+   "distance": 4
+  },
+  {
+   "name": "Boolean",
+   "count": 2,
+   "selfSize": 72,
+   "retainedSize": 368,
+   "distance": 3
+  },
+  {
+   "name": "WeakRef",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 352,
+   "distance": 3
+  },
+  {
+   "name": "{isTraceCategoryEnabled, trace, console}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 352,
+   "distance": 4
+  },
+  {
+   "name": "Array Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 4
+  },
+  {
+   "name": "Map Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 4
+  },
+  {
+   "name": "RegExp String Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 5
+  },
+  {
+   "name": "Segmenter String Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 5
+  },
+  {
+   "name": "Set Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 4
+  },
+  {
+   "name": "String Iterator",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 328,
+   "distance": 4
+  },
+  {
+   "name": "{constructor, name, message, toString}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 320,
+   "distance": 3
+  },
+  {
+   "name": "(number)",
+   "count": 25,
+   "selfSize": 300,
+   "retainedSize": 300,
+   "distance": 2
+  },
+  {
+   "name": "AsyncGeneratorFunction",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 296,
+   "distance": 5
+  },
+  {
+   "name": "GeneratorFunction",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 296,
+   "distance": 5
+  },
+  {
+   "name": "{constructor, exec, dotAll, get dotAll, flags, get flags, global, get global, hasIndices, get hasIndices, ignoreCase}",
+   "count": 2,
+   "selfSize": 120,
+   "retainedSize": 288,
+   "distance": 3
+  },
+  {
+   "name": "WebAssembly.Global",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 288,
+   "distance": 4
+  },
+  {
+   "name": "WebAssembly.Memory",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 288,
+   "distance": 4
+  },
+  {
+   "name": "Modulator",
+   "count": 1,
+   "selfSize": 64,
+   "retainedSize": 280,
+   "distance": 4
+  },
+  {
+   "name": "AsyncFunction",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 272,
+   "distance": 5
+  },
+  {
+   "name": "{listen, signal, wrap}",
+   "count": 2,
+   "selfSize": 184,
+   "retainedSize": 268,
+   "distance": 7
+  },
+  {
+   "name": "WebAssembly.Exception",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 264,
+   "distance": 4
+  },
+  {
+   "name": "WebAssembly.Instance",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 264,
+   "distance": 4
+  },
+  {
+   "name": "{<symbol Symbol.asyncIterator>}",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 248,
+   "distance": 4
+  },
+  {
+   "name": "WebAssembly.Module",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 216,
+   "distance": 4
+  },
+  {
+   "name": "WebAssembly.Tag",
+   "count": 2,
+   "selfSize": 56,
+   "retainedSize": 216,
+   "distance": 4
+  },
+  {
+   "name": "WeakSet",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 208,
+   "distance": 3
+  },
+  {
+   "name": "ModuleMap",
+   "count": 1,
+   "selfSize": 48,
+   "retainedSize": 176,
+   "distance": 5
+  },
+  {
+   "name": "WeakMap",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 152,
+   "distance": 3
+  },
+  {
+   "name": "WorkerNavigator",
+   "count": 1,
+   "selfSize": 144,
+   "retainedSize": 144,
+   "distance": 3
+  },
+  {
+   "name": "ModuleMap::Entry",
+   "count": 2,
+   "selfSize": 128,
+   "retainedSize": 128,
+   "distance": 7
+  },
+  {
+   "name": "Tag",
+   "count": 2,
+   "selfSize": 96,
+   "retainedSize": 96,
+   "distance": 3
+  },
+  {
+   "name": "VError",
+   "count": 1,
+   "selfSize": 24,
+   "retainedSize": 92,
+   "distance": 8
+  },
+  {
+   "name": "{tokens}",
+   "count": 2,
+   "selfSize": 40,
+   "retainedSize": 88,
+   "distance": 9
+  },
+  {
+   "name": "global",
+   "count": 1,
+   "selfSize": 16,
+   "retainedSize": 56,
+   "distance": 2
+  },
+  {
+   "name": "ModuleTreeLinkerRegistry",
+   "count": 1,
+   "selfSize": 40,
+   "retainedSize": 40,
+   "distance": 5
+  }
+ ],
+ "nodes": [
+  {
+   "ordinal": 0,
+   "id": 1,
+   "name": "",
+   "className": "(synthetic)",
+   "type": "synthetic",
+   "selfSize": 0,
+   "retainedSize": 734404,
+   "distance": 100000000,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 5,
+   "edges": [
+    {
+     "name": "1",
+     "type": "element",
+     "toId": 3
+    },
+    {
+     "name": "2",
+     "type": "shortcut",
+     "toId": 6393
+    },
+    {
+     "name": "3",
+     "type": "shortcut",
+     "toId": 6397
+    },
+    {
+     "name": "4",
+     "type": "element",
+     "toId": 176
+    },
+    {
+     "name": "5",
+     "type": "element",
+     "toId": 178
+    }
+   ],
+   "retainerCount": 0
+  },
+  {
+   "ordinal": 1,
+   "id": 3,
+   "name": "(GC roots)",
+   "className": "(synthetic)",
+   "type": "synthetic",
+   "selfSize": 0,
+   "retainedSize": 379184,
+   "distance": 100000001,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 27,
+   "edges": [
+    {
+     "name": "1",
+     "type": "element",
+     "toId": 5
+    },
+    {
+     "name": "2",
+     "type": "element",
+     "toId": 7
+    },
+    {
+     "name": "3",
+     "type": "element",
+     "toId": 9
+    },
+    {
+     "name": "4",
+     "type": "element",
+     "toId": 11
+    },
+    {
+     "name": "5",
+     "type": "element",
+     "toId": 13
+    },
+    {
+     "name": "6",
+     "type": "element",
+     "toId": 15
+    },
+    {
+     "name": "7",
+     "type": "element",
+     "toId": 17
+    },
+    {
+     "name": "8",
+     "type": "element",
+     "toId": 19
+    },
+    {
+     "name": "9",
+     "type": "element",
+     "toId": 21
+    },
+    {
+     "name": "10",
+     "type": "element",
+     "toId": 23
+    },
+    {
+     "name": "11",
+     "type": "element",
+     "toId": 25
+    },
+    {
+     "name": "12",
+     "type": "element",
+     "toId": 27
+    },
+    {
+     "name": "13",
+     "type": "element",
+     "toId": 29
+    },
+    {
+     "name": "14",
+     "type": "element",
+     "toId": 31
+    },
+    {
+     "name": "15",
+     "type": "element",
+     "toId": 33
+    },
+    {
+     "name": "16",
+     "type": "element",
+     "toId": 35
+    },
+    {
+     "name": "17",
+     "type": "element",
+     "toId": 37
+    },
+    {
+     "name": "18",
+     "type": "element",
+     "toId": 39
+    },
+    {
+     "name": "19",
+     "type": "element",
+     "toId": 41
+    },
+    {
+     "name": "20",
+     "type": "element",
+     "toId": 43
+    }
+   ],
+   "retainerCount": 0
+  },
+  {
+   "ordinal": 3,
+   "id": 7,
+   "name": "(Builtins)",
+   "className": "(synthetic)",
+   "type": "synthetic",
+   "selfSize": 0,
+   "retainedSize": 114444,
+   "distance": 100000002,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2326,
+   "edges": [
+    {
+     "name": "1 / DeoptimizationEntry_Eager",
+     "type": "internal",
+     "toId": 1753
+    },
+    {
+     "name": "2 / DeoptimizationEntry_Lazy",
+     "type": "internal",
+     "toId": 1755
+    },
+    {
+     "name": "3 / RecordWriteSaveFP",
+     "type": "internal",
+     "toId": 1757
+    },
+    {
+     "name": "4 / RecordWriteIgnoreFP",
+     "type": "internal",
+     "toId": 1759
+    },
+    {
+     "name": "5 / EphemeronKeyBarrierSaveFP",
+     "type": "internal",
+     "toId": 1761
+    },
+    {
+     "name": "6 / EphemeronKeyBarrierIgnoreFP",
+     "type": "internal",
+     "toId": 1763
+    },
+    {
+     "name": "7 / AdaptorWithBuiltinExitFrame",
+     "type": "internal",
+     "toId": 1765
+    },
+    {
+     "name": "8 / IndirectPointerBarrierSaveFP",
+     "type": "internal",
+     "toId": 1767
+    },
+    {
+     "name": "9 / IndirectPointerBarrierIgnoreFP",
+     "type": "internal",
+     "toId": 1769
+    },
+    {
+     "name": "10 / CallFunction_ReceiverIsNullOrUndefined",
+     "type": "internal",
+     "toId": 1771
+    },
+    {
+     "name": "11 / CallFunction_ReceiverIsNotNullOrUndefined",
+     "type": "internal",
+     "toId": 1773
+    },
+    {
+     "name": "12 / CallFunction_ReceiverIsAny",
+     "type": "internal",
+     "toId": 1775
+    },
+    {
+     "name": "13 / CallBoundFunction",
+     "type": "internal",
+     "toId": 1777
+    },
+    {
+     "name": "14 / CallWrappedFunction",
+     "type": "internal",
+     "toId": 1779
+    },
+    {
+     "name": "15 / Call_ReceiverIsNullOrUndefined",
+     "type": "internal",
+     "toId": 1781
+    },
+    {
+     "name": "16 / Call_ReceiverIsNotNullOrUndefined",
+     "type": "internal",
+     "toId": 1783
+    },
+    {
+     "name": "17 / Call_ReceiverIsAny",
+     "type": "internal",
+     "toId": 1785
+    },
+    {
+     "name": "18 / Call_ReceiverIsNullOrUndefined_Baseline_Compact",
+     "type": "internal",
+     "toId": 1787
+    },
+    {
+     "name": "19 / Call_ReceiverIsNullOrUndefined_Baseline",
+     "type": "internal",
+     "toId": 1789
+    },
+    {
+     "name": "20 / Call_ReceiverIsNotNullOrUndefined_Baseline_Compact",
+     "type": "internal",
+     "toId": 1791
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 14,
+   "id": 29,
+   "name": "(Read-only roots)",
+   "className": "(synthetic)",
+   "type": "synthetic",
+   "selfSize": 0,
+   "retainedSize": 47556,
+   "distance": 100000002,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 763,
+   "edges": [
+    {
+     "name": "free_space_map",
+     "type": "internal",
+     "toId": 59
+    },
+    {
+     "name": "one_pointer_filler_map",
+     "type": "internal",
+     "toId": 61
+    },
+    {
+     "name": "two_pointer_filler_map",
+     "type": "internal",
+     "toId": 63
+    },
+    {
+     "name": "uninitialized_value",
+     "type": "internal",
+     "toId": 65
+    },
+    {
+     "name": "undefined_value",
+     "type": "internal",
+     "toId": 67
+    },
+    {
+     "name": "the_hole_value",
+     "type": "internal",
+     "toId": 69
+    },
+    {
+     "name": "null_value",
+     "type": "internal",
+     "toId": 71
+    },
+    {
+     "name": "true_value",
+     "type": "internal",
+     "toId": 73
+    },
+    {
+     "name": "false_value",
+     "type": "internal",
+     "toId": 75
+    },
+    {
+     "name": "empty_string",
+     "type": "internal",
+     "toId": 77
+    },
+    {
+     "name": "meta_map",
+     "type": "internal",
+     "toId": 79
+    },
+    {
+     "name": "byte_array_map",
+     "type": "internal",
+     "toId": 81
+    },
+    {
+     "name": "fixed_array_map",
+     "type": "internal",
+     "toId": 83
+    },
+    {
+     "name": "fixed_cow_array_map",
+     "type": "internal",
+     "toId": 85
+    },
+    {
+     "name": "fixed_double_array_map",
+     "type": "internal",
+     "toId": 87
+    },
+    {
+     "name": "hash_table_map",
+     "type": "internal",
+     "toId": 89
+    },
+    {
+     "name": "symbol_map",
+     "type": "internal",
+     "toId": 91
+    },
+    {
+     "name": "seq_one_byte_string_map",
+     "type": "internal",
+     "toId": 93
+    },
+    {
+     "name": "internalized_one_byte_string_map",
+     "type": "internal",
+     "toId": 95
+    },
+    {
+     "name": "scope_info_map",
+     "type": "internal",
+     "toId": 97
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 23,
+   "id": 47,
+   "name": "(Strong root list)",
+   "className": "(synthetic)",
+   "type": "synthetic",
+   "selfSize": 0,
+   "retainedSize": 36224,
+   "distance": 100000002,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 101,
+   "edges": [
+    {
+     "name": "arguments_iterator_accessor",
+     "type": "internal",
+     "toId": 1583
+    },
+    {
+     "name": "array_length_accessor",
+     "type": "internal",
+     "toId": 1585
+    },
+    {
+     "name": "bound_function_length_accessor",
+     "type": "internal",
+     "toId": 1587
+    },
+    {
+     "name": "bound_function_name_accessor",
+     "type": "internal",
+     "toId": 1589
+    },
+    {
+     "name": "function_arguments_accessor",
+     "type": "internal",
+     "toId": 1591
+    },
+    {
+     "name": "function_caller_accessor",
+     "type": "internal",
+     "toId": 1593
+    },
+    {
+     "name": "function_name_accessor",
+     "type": "internal",
+     "toId": 1595
+    },
+    {
+     "name": "function_length_accessor",
+     "type": "internal",
+     "toId": 1597
+    },
+    {
+     "name": "function_prototype_accessor",
+     "type": "internal",
+     "toId": 1599
+    },
+    {
+     "name": "string_length_accessor",
+     "type": "internal",
+     "toId": 1601
+    },
+    {
+     "name": "value_unavailable_accessor",
+     "type": "internal",
+     "toId": 1603
+    },
+    {
+     "name": "wrapped_function_length_accessor",
+     "type": "internal",
+     "toId": 1605
+    },
+    {
+     "name": "wrapped_function_name_accessor",
+     "type": "internal",
+     "toId": 1607
+    },
+    {
+     "name": "external_map",
+     "type": "internal",
+     "toId": 1609
+    },
+    {
+     "name": "message_object_map",
+     "type": "internal",
+     "toId": 1611
+    },
+    {
+     "name": "empty_script",
+     "type": "internal",
+     "toId": 1613
+    },
+    {
+     "name": "many_closures_cell",
+     "type": "internal",
+     "toId": 1615
+    },
+    {
+     "name": "array_constructor_protector",
+     "type": "internal",
+     "toId": 1617
+    },
+    {
+     "name": "no_elements_protector",
+     "type": "internal",
+     "toId": 1619
+    },
+    {
+     "name": "mega_dom_protector",
+     "type": "internal",
+     "toId": 1621
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 193,
+   "id": 387,
+   "name": "system / FreeSpace",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 40324,
+   "retainedSize": 40324,
+   "distance": 100000003,
+   "dominatorId": 29,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 0,
+   "edges": [],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 295,
+   "id": 591,
+   "name": "notation",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 20,
+   "retainedSize": 20,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 590,
+   "id": 1181,
+   "name": "SharedArray",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 871,
+   "id": 1743,
+   "name": "",
+   "className": "(array)",
+   "type": "array",
+   "selfSize": 56,
+   "retainedSize": 28352,
+   "distance": 100000003,
+   "dominatorId": 47,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 12,
+   "edges": [
+    {
+     "name": "0",
+     "type": "internal",
+     "toId": 23007
+    },
+    {
+     "name": "1",
+     "type": "internal",
+     "toId": 23009
+    },
+    {
+     "name": "2",
+     "type": "internal",
+     "toId": 23011
+    },
+    {
+     "name": "3",
+     "type": "internal",
+     "toId": 23013
+    },
+    {
+     "name": "4",
+     "type": "internal",
+     "toId": 23015
+    },
+    {
+     "name": "5",
+     "type": "internal",
+     "toId": 23017
+    },
+    {
+     "name": "6",
+     "type": "internal",
+     "toId": 23019
+    },
+    {
+     "name": "7",
+     "type": "internal",
+     "toId": 23021
+    },
+    {
+     "name": "8",
+     "type": "internal",
+     "toId": 23023
+    },
+    {
+     "name": "9",
+     "type": "internal",
+     "toId": 23025
+    },
+    {
+     "name": "10",
+     "type": "internal",
+     "toId": 23027
+    },
+    {
+     "name": "11",
+     "type": "internal",
+     "toId": 23029
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 885,
+   "id": 1771,
+   "name": "(CallFunction_ReceiverIsNullOrUndefined builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 100000003,
+   "dominatorId": 7,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 14693
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 1180,
+   "id": 2361,
+   "name": "(DatePrototypeGetMilliseconds builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 15283
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 1475,
+   "id": 2951,
+   "name": "(ShadowRealmPrototypeImportValue builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 100000003,
+   "dominatorId": 7,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 15873
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 1770,
+   "id": 3541,
+   "name": "(TemporalZonedDateTimePrototypeToPlainDate builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 100000003,
+   "dominatorId": 7,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 16463
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 2065,
+   "id": 4131,
+   "name": "(DataViewPrototypeGetByteOffset builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 17053
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 2360,
+   "id": 4721,
+   "name": "(FastNewSloppyArguments builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 100000003,
+   "dominatorId": 7,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 17643
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 2655,
+   "id": 5311,
+   "name": "(PluralRulesPrototypeSelectRange builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 6,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 18233
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 2950,
+   "id": 5901,
+   "name": "(BitwiseXorSmiWideHandler builtin code)",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 68,
+   "retainedSize": 68,
+   "distance": 100000003,
+   "dominatorId": 7,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 151
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 18823
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 3195,
+   "id": 6391,
+   "name": "system / NativeContext",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 1196,
+   "retainedSize": 26064,
+   "distance": 3,
+   "dominatorId": 6393,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 250,
+   "edges": [
+    {
+     "name": "scope_info",
+     "type": "internal",
+     "toId": 379
+    },
+    {
+     "name": "extension",
+     "type": "internal",
+     "toId": 6393
+    },
+    {
+     "name": "global_proxy_object",
+     "type": "internal",
+     "toId": 14627
+    },
+    {
+     "name": "embedder_data",
+     "type": "internal",
+     "toId": 25133
+    },
+    {
+     "name": "generator_next_internal",
+     "type": "internal",
+     "toId": 25135
+    },
+    {
+     "name": "async_module_evaluate_internal",
+     "type": "internal",
+     "toId": 25137
+    },
+    {
+     "name": "reflect_apply",
+     "type": "internal",
+     "toId": 25139
+    },
+    {
+     "name": "reflect_construct",
+     "type": "internal",
+     "toId": 25141
+    },
+    {
+     "name": "promise_then",
+     "type": "internal",
+     "toId": 25143
+    },
+    {
+     "name": "function_prototype_apply",
+     "type": "internal",
+     "toId": 25145
+    },
+    {
+     "name": "uint8_array_fun",
+     "type": "internal",
+     "toId": 25147
+    },
+    {
+     "name": "int8_array_fun",
+     "type": "internal",
+     "toId": 25149
+    },
+    {
+     "name": "uint16_array_fun",
+     "type": "internal",
+     "toId": 25151
+    },
+    {
+     "name": "int16_array_fun",
+     "type": "internal",
+     "toId": 25153
+    },
+    {
+     "name": "uint32_array_fun",
+     "type": "internal",
+     "toId": 25155
+    },
+    {
+     "name": "int32_array_fun",
+     "type": "internal",
+     "toId": 25157
+    },
+    {
+     "name": "float32_array_fun",
+     "type": "internal",
+     "toId": 25159
+    },
+    {
+     "name": "float64_array_fun",
+     "type": "internal",
+     "toId": 25161
+    },
+    {
+     "name": "uint8_clamped_array_fun",
+     "type": "internal",
+     "toId": 25163
+    },
+    {
+     "name": "biguint64_array_fun",
+     "type": "internal",
+     "toId": 25165
+    }
+   ],
+   "retainerCount": 786
+  },
+  {
+   "ordinal": 3196,
+   "id": 6393,
+   "name": "DedicatedWorkerGlobalScope / lvce://-/packages/syntax-highlighting-worker/dist/syntaxHighlightingWorkerMain.js",
+   "className": "DedicatedWorkerGlobalScope / lvce://-/packages/syntax-highlighting-worker/dist/syntaxHighlightingWorkerMain.js",
+   "type": "object",
+   "selfSize": 10372,
+   "retainedSize": 181596,
+   "distance": 1,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 87,
+   "edges": [
+    {
+     "name": "JSON",
+     "type": "property",
+     "toId": 25359
+    },
+    {
+     "name": "console",
+     "type": "property",
+     "toId": 26091
+    },
+    {
+     "name": "AggregateError",
+     "type": "property",
+     "toId": 25537
+    },
+    {
+     "name": "RegExp",
+     "type": "property",
+     "toId": 25415
+    },
+    {
+     "name": "escape",
+     "type": "property",
+     "toId": 26423
+    },
+    {
+     "name": "encodeURIComponent",
+     "type": "property",
+     "toId": 26693
+    },
+    {
+     "name": "DataView",
+     "type": "property",
+     "toId": 25227
+    },
+    {
+     "name": "Boolean",
+     "type": "property",
+     "toId": 25211
+    },
+    {
+     "name": "onmessageerror",
+     "type": "property",
+     "toId": 28311
+    },
+    {
+     "name": "get onmessageerror",
+     "type": "property",
+     "toId": 24901
+    },
+    {
+     "name": "set onmessageerror",
+     "type": "property",
+     "toId": 24903
+    },
+    {
+     "name": "ReferenceError",
+     "type": "property",
+     "toId": 25573
+    },
+    {
+     "name": "Promise",
+     "type": "property",
+     "toId": 25569
+    },
+    {
+     "name": "Iterator",
+     "type": "property",
+     "toId": 25319
+    },
+    {
+     "name": "undefined",
+     "type": "property",
+     "toId": 67
+    },
+    {
+     "name": "ArrayBuffer",
+     "type": "property",
+     "toId": 25193
+    },
+    {
+     "name": "BigInt64Array",
+     "type": "property",
+     "toId": 25167
+    },
+    {
+     "name": "cancelAnimationFrame",
+     "type": "property",
+     "toId": 25047
+    },
+    {
+     "name": "FinalizationRegistry",
+     "type": "property",
+     "toId": 25357
+    },
+    {
+     "name": "Infinity",
+     "type": "property",
+     "toId": 355
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 3197,
+   "id": 6395,
+   "name": "system / NativeContext",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 1196,
+   "retainedSize": 22808,
+   "distance": 3,
+   "dominatorId": 6397,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 248,
+   "edges": [
+    {
+     "name": "scope_info",
+     "type": "internal",
+     "toId": 379
+    },
+    {
+     "name": "extension",
+     "type": "internal",
+     "toId": 6397
+    },
+    {
+     "name": "global_proxy_object",
+     "type": "internal",
+     "toId": 28979
+    },
+    {
+     "name": "embedder_data",
+     "type": "internal",
+     "toId": 28989
+    },
+    {
+     "name": "generator_next_internal",
+     "type": "internal",
+     "toId": 28991
+    },
+    {
+     "name": "async_module_evaluate_internal",
+     "type": "internal",
+     "toId": 28993
+    },
+    {
+     "name": "reflect_apply",
+     "type": "internal",
+     "toId": 28995
+    },
+    {
+     "name": "reflect_construct",
+     "type": "internal",
+     "toId": 28997
+    },
+    {
+     "name": "promise_then",
+     "type": "internal",
+     "toId": 28999
+    },
+    {
+     "name": "function_prototype_apply",
+     "type": "internal",
+     "toId": 29001
+    },
+    {
+     "name": "uint8_array_fun",
+     "type": "internal",
+     "toId": 29003
+    },
+    {
+     "name": "int8_array_fun",
+     "type": "internal",
+     "toId": 29005
+    },
+    {
+     "name": "uint16_array_fun",
+     "type": "internal",
+     "toId": 29007
+    },
+    {
+     "name": "int16_array_fun",
+     "type": "internal",
+     "toId": 29009
+    },
+    {
+     "name": "uint32_array_fun",
+     "type": "internal",
+     "toId": 29011
+    },
+    {
+     "name": "int32_array_fun",
+     "type": "internal",
+     "toId": 29013
+    },
+    {
+     "name": "float32_array_fun",
+     "type": "internal",
+     "toId": 29015
+    },
+    {
+     "name": "float64_array_fun",
+     "type": "internal",
+     "toId": 29017
+    },
+    {
+     "name": "uint8_clamped_array_fun",
+     "type": "internal",
+     "toId": 29019
+    },
+    {
+     "name": "biguint64_array_fun",
+     "type": "internal",
+     "toId": 29021
+    }
+   ],
+   "retainerCount": 738
+  },
+  {
+   "ordinal": 3198,
+   "id": 6397,
+   "name": "Object / ",
+   "className": "Object / ",
+   "type": "object",
+   "selfSize": 1800,
+   "retainedSize": 75960,
+   "distance": 1,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 66,
+   "edges": [
+    {
+     "name": "Symbol",
+     "type": "property",
+     "toId": 29359
+    },
+    {
+     "name": "Uint8ClampedArray",
+     "type": "property",
+     "toId": 29019
+    },
+    {
+     "name": "Uint8Array",
+     "type": "property",
+     "toId": 29003
+    },
+    {
+     "name": "Int8Array",
+     "type": "property",
+     "toId": 29005
+    },
+    {
+     "name": "JSON",
+     "type": "property",
+     "toId": 29217
+    },
+    {
+     "name": "WeakSet",
+     "type": "property",
+     "toId": 29211
+    },
+    {
+     "name": "BigUint64Array",
+     "type": "property",
+     "toId": 29021
+    },
+    {
+     "name": "BigInt",
+     "type": "property",
+     "toId": 29065
+    },
+    {
+     "name": "Map",
+     "type": "property",
+     "toId": 29197
+    },
+    {
+     "name": "encodeURI",
+     "type": "property",
+     "toId": 29599
+    },
+    {
+     "name": "Int32Array",
+     "type": "property",
+     "toId": 29013
+    },
+    {
+     "name": "URIError",
+     "type": "property",
+     "toId": 29447
+    },
+    {
+     "name": "decodeURI",
+     "type": "property",
+     "toId": 29601
+    },
+    {
+     "name": "console",
+     "type": "property",
+     "toId": 29603
+    },
+    {
+     "name": "TypeError",
+     "type": "property",
+     "toId": 29445
+    },
+    {
+     "name": "Math",
+     "type": "property",
+     "toId": 29605
+    },
+    {
+     "name": "parseFloat",
+     "type": "property",
+     "toId": 29401
+    },
+    {
+     "name": "Error",
+     "type": "property",
+     "toId": 29391
+    },
+    {
+     "name": "RegExp",
+     "type": "property",
+     "toId": 29273
+    },
+    {
+     "name": "escape",
+     "type": "property",
+     "toId": 29607
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 3245,
+   "id": 6491,
+   "name": "instantiate",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 104,
+   "retainedSize": 104,
+   "distance": 4,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name_or_scope_info",
+     "type": "internal",
+     "toId": 13453
+    },
+    {
+     "name": "function_data",
+     "type": "internal",
+     "toId": 24431
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 3540,
+   "id": 7081,
+   "name": "createEvent",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 48,
+   "retainedSize": 48,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name_or_scope_info",
+     "type": "internal",
+     "toId": 12957
+    },
+    {
+     "name": "function_data",
+     "type": "internal",
+     "toId": 23267
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 3835,
+   "id": 7671,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 56,
+   "retainedSize": 56,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 14175
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 23007
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 4130,
+   "id": 8261,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 56,
+   "retainedSize": 56,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 10959
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 23019
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 4425,
+   "id": 8851,
+   "name": "Tag",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 16,
+   "retainedSize": 16,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 4720,
+   "id": 9441,
+   "name": "tokenizeIncremental",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 32,
+   "retainedSize": 32,
+   "distance": 10,
+   "dominatorId": 33071,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 5015,
+   "id": 10031,
+   "name": "setInterval",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 6,
+   "dominatorId": 6393,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 10
+  },
+  {
+   "ordinal": 5310,
+   "id": 10621,
+   "name": "set $3",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 20,
+   "retainedSize": 20,
+   "distance": 5,
+   "dominatorId": 19879,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 5605,
+   "id": 11211,
+   "name": "store",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 20,
+   "retainedSize": 20,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 5900,
+   "id": 11801,
+   "name": "instantiateStreaming",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 32,
+   "retainedSize": 32,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 5
+  },
+  {
+   "ordinal": 6195,
+   "id": 12391,
+   "name": "RTCDataChannelEvent",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 32,
+   "retainedSize": 32,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 6490,
+   "id": 12981,
+   "name": "InputDeviceInfo",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 6785,
+   "id": 13571,
+   "name": "BackgroundFetchRecord",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 36,
+   "retainedSize": 36,
+   "distance": 4,
+   "dominatorId": 6393,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 5
+  },
+  {
+   "ordinal": 7080,
+   "id": 14161,
+   "name": "set screen",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000003,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 95
+    }
+   ],
+   "retainerCount": 3
+  },
+  {
+   "ordinal": 7313,
+   "id": 14627,
+   "name": "DedicatedWorkerGlobalScope",
+   "className": "DedicatedWorkerGlobalScope",
+   "type": "native",
+   "selfSize": 2712,
+   "retainedSize": 60844,
+   "distance": 2,
+   "dominatorId": 6393,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 16,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 25125
+    },
+    {
+     "name": "2",
+     "type": "element",
+     "toId": 58
+    },
+    {
+     "name": "3",
+     "type": "element",
+     "toId": 146
+    },
+    {
+     "name": "4",
+     "type": "element",
+     "toId": 44
+    },
+    {
+     "name": "5",
+     "type": "element",
+     "toId": 40
+    },
+    {
+     "name": "6",
+     "type": "element",
+     "toId": 16
+    },
+    {
+     "name": "7",
+     "type": "element",
+     "toId": 148
+    },
+    {
+     "name": "8",
+     "type": "element",
+     "toId": 92
+    },
+    {
+     "name": "9",
+     "type": "element",
+     "toId": 14627
+    },
+    {
+     "name": "10",
+     "type": "element",
+     "toId": 98
+    },
+    {
+     "name": "11",
+     "type": "element",
+     "toId": 14627
+    },
+    {
+     "name": "12",
+     "type": "element",
+     "toId": 74
+    },
+    {
+     "name": "13",
+     "type": "element",
+     "toId": 34
+    },
+    {
+     "name": "14",
+     "type": "element",
+     "toId": 106
+    },
+    {
+     "name": "15",
+     "type": "element",
+     "toId": 150
+    },
+    {
+     "name": "16",
+     "type": "element",
+     "toId": 152
+    }
+   ],
+   "retainerCount": 29
+  },
+  {
+   "ordinal": 7375,
+   "id": 14751,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 1829,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 1829
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 7670,
+   "id": 15341,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 6,
+   "dominatorId": 2419,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 2419
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 7965,
+   "id": 15931,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 5,
+   "dominatorId": 3009,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 3009
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 8260,
+   "id": 16521,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 3599,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 3599
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 8555,
+   "id": 17111,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 4189,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 4189
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 8850,
+   "id": 17701,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 4779,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 4779
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 9145,
+   "id": 18291,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 5369,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 5369
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 9440,
+   "id": 18881,
+   "name": "system / CodeWrapper",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 100000004,
+   "dominatorId": 5959,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1431
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 5959
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 9735,
+   "id": 19471,
+   "name": "join",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 48,
+   "retainedSize": 48,
+   "distance": 5,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "name_or_scope_info",
+     "type": "internal",
+     "toId": 13167
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 10030,
+   "id": 20061,
+   "name": "get next",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 48,
+   "retainedSize": 68,
+   "distance": 6,
+   "dominatorId": 1,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "name_or_scope_info",
+     "type": "internal",
+     "toId": 13925
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 10325,
+   "id": 20651,
+   "name": "system / AccessorInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000008,
+   "dominatorId": 23109,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name",
+     "type": "internal",
+     "toId": 12953
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 189
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 10620,
+   "id": 21241,
+   "name": "system / AccessorInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000008,
+   "dominatorId": 23109,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name",
+     "type": "internal",
+     "toId": 10515
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 189
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 10915,
+   "id": 21831,
+   "name": "system / AccessorInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000008,
+   "dominatorId": 23481,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name",
+     "type": "internal",
+     "toId": 12363
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 189
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11210,
+   "id": 22421,
+   "name": "system / AccessorInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 100000008,
+   "dominatorId": 23481,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name",
+     "type": "internal",
+     "toId": 12907
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 189
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11505,
+   "id": 23011,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 56,
+   "retainedSize": 204,
+   "distance": 100000004,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 10859
+    },
+    {
+     "name": "4",
+     "type": "hidden",
+     "toId": 23225
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 7879
+    }
+   ],
+   "retainerCount": 5
+  },
+  {
+   "ordinal": 11512,
+   "id": 23025,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 56,
+   "retainedSize": 24996,
+   "distance": 100000004,
+   "dominatorId": 1743,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 9875
+    },
+    {
+     "name": "4",
+     "type": "hidden",
+     "toId": 23605
+    }
+   ],
+   "retainerCount": 358
+  },
+  {
+   "ordinal": 11519,
+   "id": 23039,
+   "name": "system / ObjectTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 28,
+   "retainedSize": 20988,
+   "distance": 100000006,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1487
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 23107
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 23109
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 23007
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 11554,
+   "id": 23109,
+   "name": "system / ArrayList",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 3292,
+   "retainedSize": 17668,
+   "distance": 100000007,
+   "dominatorId": 23039,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 600,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 143
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 20603
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 20605
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 20607
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 20609
+    },
+    {
+     "name": "4",
+     "type": "hidden",
+     "toId": 20611
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 20613
+    },
+    {
+     "name": "6",
+     "type": "hidden",
+     "toId": 20615
+    },
+    {
+     "name": "7",
+     "type": "hidden",
+     "toId": 20617
+    },
+    {
+     "name": "8",
+     "type": "hidden",
+     "toId": 20619
+    },
+    {
+     "name": "9",
+     "type": "hidden",
+     "toId": 20621
+    },
+    {
+     "name": "10",
+     "type": "hidden",
+     "toId": 20623
+    },
+    {
+     "name": "11",
+     "type": "hidden",
+     "toId": 20625
+    },
+    {
+     "name": "12",
+     "type": "hidden",
+     "toId": 20627
+    },
+    {
+     "name": "13",
+     "type": "hidden",
+     "toId": 20629
+    },
+    {
+     "name": "14",
+     "type": "hidden",
+     "toId": 20631
+    },
+    {
+     "name": "15",
+     "type": "hidden",
+     "toId": 20633
+    },
+    {
+     "name": "16",
+     "type": "hidden",
+     "toId": 20635
+    },
+    {
+     "name": "17",
+     "type": "hidden",
+     "toId": 20637
+    },
+    {
+     "name": "18",
+     "type": "hidden",
+     "toId": 20639
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11705,
+   "id": 23411,
+   "name": "system / ObjectTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 28,
+   "retainedSize": 20988,
+   "distance": 100000006,
+   "dominatorId": 3,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1487
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 23479
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 23481
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 23019
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 11740,
+   "id": 23481,
+   "name": "system / ArrayList",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 3292,
+   "retainedSize": 17668,
+   "distance": 100000007,
+   "dominatorId": 23411,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 600,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 143
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 21801
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 21803
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 21805
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 21807
+    },
+    {
+     "name": "4",
+     "type": "hidden",
+     "toId": 21809
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 21811
+    },
+    {
+     "name": "6",
+     "type": "hidden",
+     "toId": 21813
+    },
+    {
+     "name": "7",
+     "type": "hidden",
+     "toId": 21815
+    },
+    {
+     "name": "8",
+     "type": "hidden",
+     "toId": 21817
+    },
+    {
+     "name": "9",
+     "type": "hidden",
+     "toId": 21819
+    },
+    {
+     "name": "10",
+     "type": "hidden",
+     "toId": 21821
+    },
+    {
+     "name": "11",
+     "type": "hidden",
+     "toId": 21823
+    },
+    {
+     "name": "12",
+     "type": "hidden",
+     "toId": 21825
+    },
+    {
+     "name": "13",
+     "type": "hidden",
+     "toId": 21827
+    },
+    {
+     "name": "14",
+     "type": "hidden",
+     "toId": 21829
+    },
+    {
+     "name": "15",
+     "type": "hidden",
+     "toId": 21831
+    },
+    {
+     "name": "16",
+     "type": "hidden",
+     "toId": 21833
+    },
+    {
+     "name": "17",
+     "type": "hidden",
+     "toId": 21835
+    },
+    {
+     "name": "18",
+     "type": "hidden",
+     "toId": 21837
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11800,
+   "id": 23601,
+   "name": "system / ObjectTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 28,
+   "retainedSize": 168,
+   "distance": 100000006,
+   "dominatorId": 23597,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1487
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 24421
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 23023
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11802,
+   "id": 23605,
+   "name": "system / FunctionTemplateRareData",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 40,
+   "retainedSize": 24940,
+   "distance": 100000005,
+   "dominatorId": 23025,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1439
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 23607
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 23027
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 23609
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11803,
+   "id": 23607,
+   "name": "system / ObjectTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 28,
+   "retainedSize": 24732,
+   "distance": 100000006,
+   "dominatorId": 23605,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1487
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 23611
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 11805,
+   "id": 23611,
+   "name": "system / ArrayList",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 4264,
+   "retainedSize": 24704,
+   "distance": 100000007,
+   "dominatorId": 23607,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 604,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 143
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 1393
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 9875
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 8939
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 23613
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 9233
+    },
+    {
+     "name": "6",
+     "type": "hidden",
+     "toId": 23615
+    },
+    {
+     "name": "8",
+     "type": "hidden",
+     "toId": 12501
+    },
+    {
+     "name": "9",
+     "type": "hidden",
+     "toId": 23617
+    },
+    {
+     "name": "11",
+     "type": "hidden",
+     "toId": 10487
+    },
+    {
+     "name": "12",
+     "type": "hidden",
+     "toId": 23619
+    },
+    {
+     "name": "14",
+     "type": "hidden",
+     "toId": 13141
+    },
+    {
+     "name": "15",
+     "type": "hidden",
+     "toId": 23621
+    },
+    {
+     "name": "17",
+     "type": "hidden",
+     "toId": 10083
+    },
+    {
+     "name": "18",
+     "type": "hidden",
+     "toId": 23623
+    },
+    {
+     "name": "20",
+     "type": "hidden",
+     "toId": 9123
+    },
+    {
+     "name": "21",
+     "type": "hidden",
+     "toId": 23625
+    },
+    {
+     "name": "23",
+     "type": "hidden",
+     "toId": 9691
+    },
+    {
+     "name": "24",
+     "type": "hidden",
+     "toId": 23627
+    },
+    {
+     "name": "26",
+     "type": "hidden",
+     "toId": 9077
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 12095,
+   "id": 24191,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 56,
+   "retainedSize": 56,
+   "distance": 100000008,
+   "dominatorId": 23611,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 14029
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 23025
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 12390,
+   "id": 24781,
+   "name": "system / AccessorInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 24,
+   "retainedSize": 24,
+   "distance": 4,
+   "dominatorId": 6393,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "name",
+     "type": "internal",
+     "toId": 9551
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 189
+    }
+   ],
+   "retainerCount": 4
+  },
+  {
+   "ordinal": 12685,
+   "id": 25371,
+   "name": "system / Map",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 40,
+   "retainedSize": 40,
+   "distance": 4,
+   "dominatorId": 6391,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 3,
+   "edges": [
+    {
+     "name": "native_context",
+     "type": "internal",
+     "toId": 6391
+    },
+    {
+     "name": "dependent_code",
+     "type": "internal",
+     "toId": 347
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 25127
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 12980,
+   "id": 25961,
+   "name": "system / DescriptorArray",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 40,
+   "retainedSize": 40,
+   "distance": 5,
+   "dominatorId": 25957,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "enum_cache",
+     "type": "internal",
+     "toId": 313
+    },
+    {
+     "name": "0",
+     "type": "internal",
+     "toId": 1545
+    },
+    {
+     "name": "3",
+     "type": "internal",
+     "toId": 10217
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1471
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 13275,
+   "id": 26551,
+   "name": "substr",
+   "className": "Function",
+   "type": "closure",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 4,
+   "dominatorId": 25277,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 6,
+   "edges": [
+    {
+     "name": "__proto__",
+     "type": "property",
+     "toId": 25231
+    },
+    {
+     "name": "feedback_cell",
+     "type": "internal",
+     "toId": 1615
+    },
+    {
+     "name": "shared",
+     "type": "internal",
+     "toId": 19619
+    },
+    {
+     "name": "context",
+     "type": "internal",
+     "toId": 6391
+    },
+    {
+     "name": "code",
+     "type": "internal",
+     "toId": 4639
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 25477
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 13570,
+   "id": 27141,
+   "name": "system / PrototypeInfo",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 5,
+   "dominatorId": 27139,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1451
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 13865,
+   "id": 27731,
+   "name": "system / Map",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 40,
+   "retainedSize": 108,
+   "distance": 6,
+   "dominatorId": 27725,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 7,
+   "edges": [
+    {
+     "name": "prototype_info",
+     "type": "internal",
+     "toId": 27733
+    },
+    {
+     "name": "descriptors",
+     "type": "internal",
+     "toId": 27735
+    },
+    {
+     "name": "prototype",
+     "type": "internal",
+     "toId": 25231
+    },
+    {
+     "name": "constructor",
+     "type": "internal",
+     "toId": 25397
+    },
+    {
+     "name": "dependent_code",
+     "type": "internal",
+     "toId": 347
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 25127
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 349
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 14160,
+   "id": 28321,
+   "name": "system / Map",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 40,
+   "retainedSize": 40,
+   "distance": 5,
+   "dominatorId": 24933,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 5,
+   "edges": [
+    {
+     "name": "prototype",
+     "type": "internal",
+     "toId": 24931
+    },
+    {
+     "name": "constructor",
+     "type": "internal",
+     "toId": 24933
+    },
+    {
+     "name": "dependent_code",
+     "type": "internal",
+     "toId": 347
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 25127
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 349
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 14455,
+   "id": 28911,
+   "name": "set constructor",
+   "className": "(string)",
+   "type": "string",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 6,
+   "dominatorId": 28909,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 93
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 14750,
+   "id": 29501,
+   "name": "system / DescriptorArray",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 64,
+   "retainedSize": 64,
+   "distance": 4,
+   "dominatorId": 29499,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 9,
+   "edges": [
+    {
+     "name": "enum_cache",
+     "type": "internal",
+     "toId": 313
+    },
+    {
+     "name": "0",
+     "type": "internal",
+     "toId": 391
+    },
+    {
+     "name": "2",
+     "type": "internal",
+     "toId": 1597
+    },
+    {
+     "name": "3",
+     "type": "internal",
+     "toId": 395
+    },
+    {
+     "name": "5",
+     "type": "internal",
+     "toId": 1595
+    },
+    {
+     "name": "6",
+     "type": "internal",
+     "toId": 393
+    },
+    {
+     "name": "8",
+     "type": "internal",
+     "toId": 1599
+    },
+    {
+     "name": "9",
+     "type": "internal",
+     "toId": 1337
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1471
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 15045,
+   "id": 30091,
+   "name": "system / DescriptorArray",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 64,
+   "retainedSize": 64,
+   "distance": 4,
+   "dominatorId": 30087,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 6,
+   "edges": [
+    {
+     "name": "enum_cache",
+     "type": "internal",
+     "toId": 313
+    },
+    {
+     "name": "0",
+     "type": "internal",
+     "toId": 1329
+    },
+    {
+     "name": "3",
+     "type": "internal",
+     "toId": 1325
+    },
+    {
+     "name": "6",
+     "type": "internal",
+     "toId": 1197
+    },
+    {
+     "name": "8",
+     "type": "internal",
+     "toId": 30099
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1471
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 15340,
+   "id": 30681,
+   "name": "getUint32",
+   "className": "Function",
+   "type": "closure",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 4,
+   "dominatorId": 30637,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 6,
+   "edges": [
+    {
+     "name": "__proto__",
+     "type": "property",
+     "toId": 29087
+    },
+    {
+     "name": "feedback_cell",
+     "type": "internal",
+     "toId": 1615
+    },
+    {
+     "name": "shared",
+     "type": "internal",
+     "toId": 20335
+    },
+    {
+     "name": "context",
+     "type": "internal",
+     "toId": 6395
+    },
+    {
+     "name": "code",
+     "type": "internal",
+     "toId": 4141
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 29337
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 15635,
+   "id": 31271,
+   "name": "system / Map",
+   "className": "(object shape)",
+   "type": "object shape",
+   "selfSize": 40,
+   "retainedSize": 180,
+   "distance": 5,
+   "dominatorId": 31265,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 7,
+   "edges": [
+    {
+     "name": "prototype_info",
+     "type": "internal",
+     "toId": 31273
+    },
+    {
+     "name": "descriptors",
+     "type": "internal",
+     "toId": 31275
+    },
+    {
+     "name": "prototype",
+     "type": "internal",
+     "toId": 29123
+    },
+    {
+     "name": "constructor",
+     "type": "internal",
+     "toId": 29255
+    },
+    {
+     "name": "dependent_code",
+     "type": "internal",
+     "toId": 347
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 28983
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 349
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 15930,
+   "id": 31861,
+   "name": "grow",
+   "className": "Function",
+   "type": "closure",
+   "selfSize": 28,
+   "retainedSize": 28,
+   "distance": 5,
+   "dominatorId": 6397,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 6,
+   "edges": [
+    {
+     "name": "__proto__",
+     "type": "property",
+     "toId": 29087
+    },
+    {
+     "name": "feedback_cell",
+     "type": "internal",
+     "toId": 1615
+    },
+    {
+     "name": "shared",
+     "type": "internal",
+     "toId": 6517
+    },
+    {
+     "name": "context",
+     "type": "internal",
+     "toId": 6395
+    },
+    {
+     "name": "code",
+     "type": "internal",
+     "toId": 1977
+    },
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 29337
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 16225,
+   "id": 32451,
+   "name": "system / FunctionTemplateInfo",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 6,
+   "dominatorId": 32453,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1485
+    },
+    {
+     "name": "2",
+     "type": "hidden",
+     "toId": 11603
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 6407
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 32453
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 16520,
+   "id": 33041,
+   "name": "signal",
+   "className": "(compiled code)",
+   "type": "code",
+   "selfSize": 48,
+   "retainedSize": 64,
+   "distance": 9,
+   "dominatorId": 14627,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 4,
+   "edges": [
+    {
+     "name": "name_or_scope_info",
+     "type": "internal",
+     "toId": 6419
+    },
+    {
+     "name": "script",
+     "type": "internal",
+     "toId": 14623
+    },
+    {
+     "name": "function_data",
+     "type": "internal",
+     "toId": 33461
+    },
+    {
+     "name": "raw_outer_scope_info_or_feedback_metadata",
+     "type": "internal",
+     "toId": 33079
+    }
+   ],
+   "retainerCount": 2
+  },
+  {
+   "ordinal": 16815,
+   "id": 33631,
+   "name": "system / ClassBoilerplate",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 0,
+   "retainedSize": 188,
+   "distance": 10,
+   "dominatorId": 34995,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 5,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1427
+    },
+    {
+     "name": "0",
+     "type": "hidden",
+     "toId": 33625
+    },
+    {
+     "name": "1",
+     "type": "hidden",
+     "toId": 327
+    },
+    {
+     "name": "3",
+     "type": "hidden",
+     "toId": 33629
+    },
+    {
+     "name": "4",
+     "type": "hidden",
+     "toId": 327
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 17110,
+   "id": 34221,
+   "name": "system / FunctionTemplateRareData",
+   "className": "(system)",
+   "type": "hidden",
+   "selfSize": 40,
+   "retainedSize": 68,
+   "distance": 8,
+   "dominatorId": 6411,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 2,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 1439
+    },
+    {
+     "name": "5",
+     "type": "hidden",
+     "toId": 34231
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 17405,
+   "id": 34811,
+   "name": "(object properties)",
+   "className": "(array)",
+   "type": "array",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 8,
+   "dominatorId": 33989,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 1,
+   "edges": [
+    {
+     "name": "map",
+     "type": "internal",
+     "toId": 167
+    }
+   ],
+   "retainerCount": 1
+  },
+  {
+   "ordinal": 17700,
+   "id": 148,
+   "name": "InternalNode",
+   "className": "InternalNode",
+   "type": "native",
+   "selfSize": 0,
+   "retainedSize": 0,
+   "distance": 3,
+   "dominatorId": 14627,
+   "detachedness": 0,
+   "detached": false,
+   "edgeCount": 0,
+   "edges": [],
+   "retainerCount": 1
+  }
+ ]
+}

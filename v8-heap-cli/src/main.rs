@@ -8,14 +8,14 @@ mod summary;
 
 use cli::*;
 use summary::*;
-use v8_heap_parser::Graph;
+use v8_heap_parser::HeapSnapshot;
 
 #[derive(Error, Debug)]
 pub enum Error {
     #[error("could not read input")]
     CouldNotReadInput(std::io::Error),
     #[error(transparent)]
-    FromHeap(#[from] serde_json::Error),
+    FromHeap(#[from] v8_heap_parser::ReadError),
 }
 
 fn main() -> Result<(), Error> {
@@ -25,12 +25,12 @@ fn main() -> Result<(), Error> {
         "-" => {
             let stdin = std::io::stdin();
             let stdin = stdin.lock();
-            v8_heap_parser::decode_reader(BufReader::new(stdin))?
+            v8_heap_parser::parse_reader(BufReader::new(stdin))?
         }
         f => {
             let path = PathBuf::from(f);
             let file = std::fs::File::open(path).map_err(Error::CouldNotReadInput)?;
-            v8_heap_parser::decode_reader(BufReader::new(file))?
+            v8_heap_parser::parse_reader(BufReader::new(file))?
         }
     };
 
@@ -49,7 +49,7 @@ fn main() -> Result<(), Error> {
     Ok(())
 }
 
-fn do_print_summary(graph: &Graph, cli: Cli) {
+fn do_print_summary(graph: &HeapSnapshot, cli: Cli) {
     let depth = match cli.depth {
         0 => cli.node_id.len(),
         n => n,

@@ -35,7 +35,7 @@ pub struct Cli {
     #[arg(short, long, default_value = "10")]
     pub top: usize,
 
-    /// Skip calculation of retained sizes.
+    /// Hide retained sizes and sort by shallow size.
     #[arg(long)]
     pub no_retained: bool,
 

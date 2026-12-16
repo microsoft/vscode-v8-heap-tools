@@ -1,13 +1,37 @@
-# @vscode/v8-heap-parser
+# v8-heap-parser
 
 [![crates.io](https://img.shields.io/crates/v/v8-heap-parser.svg)](https://crates.io/crates/v8-heap-parser)
 [![Documentation](https://docs.rs/v8-heap-parser/badge.svg)](https://docs.rs/v8-heap-parser)
 [![BSD-3-Clause](https://img.shields.io/crates/l/v8-heap-parser.svg)](./LICENSE)
 
-This package contains a library to parse and analyze V8 heap snapshots. It is published both as a [Rust crate](https://crates.io/crates/v8-heap-parser) and [npm package](https://www.npmjs.com/package/@vscode/v8-heap-parser) with WebAssembly bindings. It takes as input in the V8 `.heapshot` format, parses it to a graph structure, and exposes information about that graph.
+A pure-Rust library to parse and analyze V8 heap snapshots (`.heapsnapshot`). Its analysis is a port of Chrome DevTools' heap snapshot worker, so self sizes, retained sizes, distances, class names (including `Detached <div>`-style names for detached DOM nodes) and summary aggregates match the DevTools Memory panel. WebAssembly bindings live in the `v8-profile-wasm` crate of this repository.
 
-The APIs exposed by the Rust package and JavaScript package are separate: heap snapshots are very large, and we have optimized the JavaScript bindings for usage in VS Code's visualization tools. However, if there's more information you need from the bindings, please make a pull requeset!
+## Usage
 
+The parser is incremental: feed chunks of any size, then call `finish()`, which validates the input and builds all indices. Malformed or truncated input yields an `Error`, never a panic.
+
+```rust
+use v8_heap_parser::{Pager, SnapshotParser, SortBy};
+
+let mut parser = SnapshotParser::new();
+for chunk in chunks {
+    parser.write(chunk)?;
+}
+let snapshot = parser.finish()?;
+
+// Summary view: classes sorted by retained size, first page.
+let aggregates = snapshot.aggregates();
+let mut pager = Pager::new();
+let page = pager.class_groups(&snapshot, aggregates, SortBy::RetainedSize, 0, 50);
+for &g in &page.items {
+    let group = &aggregates.groups()[g as usize];
+    println!("{} x{} {}", snapshot.class_key_name(group.key), group.count, group.retained_size);
+}
+```
+
+`parse_reader` and `parse_slice` are convenience wrappers. Nodes are addressed by index (`u32`); see `HeapSnapshot` for per-node accessors (`node_name`, `class_name`, `self_size`, `retained_size`, `distance`, `dominator`, `is_detached`, `edges`, `retainers`, ...), `HeapSnapshot::aggregate` for filtered class aggregates, `Pager` for sorted paging, and `retainer_graph` for retainer BFS.
+
+Data is stored in compact columns (about 105 bytes per node including edges, for typical snapshots), so a ~870 MB snapshot with 12M nodes needs about 1.3 GB, within wasm32's 4 GB address space. `fixtures/devtools-reference.mjs` runs DevTools' own implementation to produce the reference numbers the tests compare against.
 ## Contributing
 
 This project welcomes contributions and suggestions. Most contributions require you to agree to a

@@ -6,6 +6,30 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dir = dirname(fileURLToPath(import.meta.url));
+
+// `node --max-old-space-size=16384 fixtures/generate.mjs large-heap` writes
+// only fixtures/large.heapsnapshot (~1 GB, gitignored) for memory testing.
+if (process.argv.includes('large-heap')) {
+  class Item { constructor(i, parent) { this.id = i; this.label = 'item ' + (i % 100000); this.parent = parent; this.tags = [i, i + 1]; } }
+  class Bucket { constructor() { this.items = []; this.index = new Map(); } }
+  const buckets = [];
+  for (let b = 0; b < 2000; b++) {
+    const bucket = new Bucket();
+    let parent = null;
+    for (let i = 0; i < 1500; i++) {
+      const item = new Item(b * 1500 + i, parent);
+      bucket.items.push(item);
+      if (i % 3 === 0) bucket.index.set('k' + i, item);
+      parent = i % 50 === 0 ? null : item;
+    }
+    buckets.push(bucket);
+  }
+  globalThis.__buckets = buckets;
+  writeHeapSnapshot(join(dir, 'large.heapsnapshot'));
+  console.log('done');
+  process.exit(0);
+}
+
 const session = new Session();
 session.connect();
 
