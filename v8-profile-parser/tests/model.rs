@@ -1,0 +1,735 @@
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use serde_json::Value;
+use v8_profile_parser::*;
+
+fn fixture(name: &str) -> Option<Vec<u8>> {
+    let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures")
+        .join(name);
+    std::fs::read(p).ok()
+}
+
+/// Independent reference: (stack of function names root->leaf excluding
+/// `(root)`, duration) per sample, using the vscode-js-profile-core rules.
+fn reference_samples(bytes: &[u8]) -> Vec<(Vec<String>, f64)> {
+    let v: Value = serde_json::from_slice(bytes).unwrap();
+    let mut parent = HashMap::new();
+    let mut name = HashMap::new();
+    for n in v["nodes"].as_array().unwrap() {
+        let id = n["id"].as_i64().unwrap();
+        name.insert(
+            id,
+            n["callFrame"]["functionName"].as_str().unwrap().to_string(),
+        );
+        for c in n["children"].as_array().into_iter().flatten() {
+            parent.insert(c.as_i64().unwrap(), id);
+        }
+    }
+    let samples: Vec<i64> = v["samples"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_i64().unwrap())
+        .collect();
+    let deltas: Vec<f64> = v["timeDeltas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_f64().unwrap())
+        .collect();
+    let duration = v["endTime"].as_f64().unwrap() - v["startTime"].as_f64().unwrap();
+    let mut last = duration - deltas[0];
+    let mut out = Vec::new();
+    for (i, &s) in samples.iter().enumerate() {
+        let d = if i + 1 < deltas.len() {
+            deltas[i + 1]
+        } else {
+            last
+        };
+        last -= if i + 1 < deltas.len() {
+            deltas[i + 1]
+        } else {
+            0.0
+        };
+        let mut stack = Vec::new();
+        let mut cur = Some(s);
+        while let Some(id) = cur {
+            let n = &name[&id];
+            if n != "(root)" {
+                stack.push(if n.is_empty() {
+                    "(anonymous)".to_string()
+                } else {
+                    n.clone()
+                });
+            }
+            cur = parent.get(&id).copied();
+        }
+        stack.reverse();
+        out.push((stack, d));
+    }
+    out
+}
+
+fn loc_by_name(m: &CallTreeModel, name: &str) -> Vec<u32> {
+    let t = m.locations();
+    (0..t.len() as u32)
+        .filter(|&i| t.function_name[i as usize] == name)
+        .collect()
+}
+
+fn all_children(
+    m: &mut CallTreeModel,
+    view: TreeView,
+    parent: Option<u32>,
+    sort: SortBy,
+) -> ChildrenResult {
+    m.children(view, parent, sort, 0, usize::MAX).unwrap()
+}
+
+fn approx(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+}
+
+#[test]
+fn ports_core_snapshot_test() {
+    let profile = br#"{
+      "nodes": [
+        {"id":0,"hitCount":3,"callFrame":{"functionName":"Native","scriptId":"","url":"","lineNumber":0,"columnNumber":0},"locationId":0},
+        {"id":1,"hitCount":1,"callFrame":{"functionName":"func1","scriptId":"468","url":"test.js","lineNumber":3,"columnNumber":0},"children":[0],"locationId":1},
+        {"id":2,"hitCount":1,"callFrame":{"functionName":"<anonymous>","scriptId":"468","url":"test.js","lineNumber":8,"columnNumber":0},"children":[1],"locationId":2}
+      ],
+      "samples":[0,0,0],"timeDeltas":[200000,400000,500000],
+      "startTime":1652739599999000,"endTime":1652739601099000,
+      "$vscode":{"rootPath":".","locations":[
+        {"callFrame":{"functionName":"Native","scriptId":"","url":"","lineNumber":0,"columnNumber":0},"locations":[{"lineNumber":0,"columnNumber":0,"source":{"name":"","path":"","sourceReference":0}}]},
+        {"callFrame":{"functionName":"func1","scriptId":"468","url":"test.js","lineNumber":3,"columnNumber":0},"locations":[{"lineNumber":3,"columnNumber":0,"source":{"name":"test.js","path":"test.js","sourceReference":0}}]},
+        {"callFrame":{"functionName":"<anonymous>","scriptId":"468","url":"test.js","lineNumber":8,"columnNumber":0},"locations":[{"lineNumber":8,"columnNumber":0,"source":{"name":"test.js","path":"test.js","sourceReference":0}}]}
+      ]}
+    }"#;
+    let m = CallTreeModel::from_cpu_profile(profile).unwrap();
+    let info = m.info();
+    assert_eq!(info.total, 1100000.0);
+    assert_eq!(info.root_path.as_deref(), Some("."));
+    let t = m.locations();
+    assert_eq!(t.category, vec![Category::User; 3]);
+    assert_eq!(t.src[0], None);
+    let src1 = t.src[1].as_ref().unwrap();
+    assert_eq!(src1.relative_path.as_deref(), Some("test.js"));
+    assert_eq!(src1.line_number, 3);
+    for (loc, self_value, total) in [
+        (0, 900000.0, 900000.0),
+        (1, 0.0, 900000.0),
+        (2, 0.0, 900000.0),
+    ] {
+        let s = m.location_stats(loc).unwrap();
+        assert_eq!(
+            (s.self_value, s.total_value),
+            (self_value, total),
+            "location {loc}"
+        );
+    }
+}
+
+#[test]
+fn empty_profile_does_not_error() {
+    let mut m = CallTreeModel::from_cpu_profile(
+        br#"{"nodes":[],"samples":[],"timeDeltas":[],"startTime":1,"endTime":5,"$vscode":{"rootPath":".","locations":[]}}"#,
+    )
+    .unwrap();
+    assert_eq!(m.info().total, 4.0);
+    assert_eq!(
+        all_children(&mut m, TreeView::TopDown, None, SortBy::Total).total,
+        0
+    );
+    assert_eq!(
+        all_children(&mut m, TreeView::BottomUp, None, SortBy::Total).total,
+        0
+    );
+    let q = FlameQuery {
+        mode: FlameMode::Chronological,
+        start: 0.0,
+        end: 4.0,
+        min_width: 0.0,
+    };
+    assert!(m.flame(&q).unwrap().x1.is_empty());
+}
+
+#[test]
+fn rejects_invalid_json() {
+    assert!(matches!(
+        CallTreeModel::from_cpu_profile(b"{"),
+        Err(Error::Parse(_))
+    ));
+    assert!(matches!(
+        CallTreeModel::from_heap_profile(b"[]"),
+        Err(Error::Parse(_))
+    ));
+}
+
+#[test]
+fn issue_173_recursive_total_is_not_double_counted() {
+    let bytes = fixture("issue173-recursion.cpuprofile").unwrap();
+    let mut m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let reference = reference_samples(&bytes);
+    let duration = m.info().total;
+    let fac = loc_by_name(&m, "fac");
+    assert_eq!(fac.len(), 1);
+    let fac = fac[0];
+
+    let expected: f64 = reference
+        .iter()
+        .filter(|(s, _)| s.iter().any(|f| f == "fac"))
+        .map(|(_, d)| d)
+        .sum();
+    let stats = m.location_stats(fac).unwrap();
+    assert!(
+        stats.total_value <= duration,
+        "{} > {}",
+        stats.total_value,
+        duration
+    );
+    assert!(
+        approx(stats.total_value, expected),
+        "{} != {}",
+        stats.total_value,
+        expected
+    );
+    let expected_self: f64 = reference
+        .iter()
+        .filter(|(s, _)| s.last().is_some_and(|f| f == "fac"))
+        .map(|(_, d)| d)
+        .sum();
+    assert!(approx(stats.self_value, expected_self));
+
+    // The bottom-up root agrees, and so does every caller row of fac.
+    let roots = all_children(&mut m, TreeView::BottomUp, None, SortBy::Total);
+    let root = roots.rows.iter().find(|r| r.location_id == fac).unwrap();
+    assert!(approx(root.total_value, expected));
+    let callers = all_children(&mut m, TreeView::BottomUp, Some(root.id), SortBy::Total);
+    let fac_fac = callers.rows.iter().find(|r| r.location_id == fac).unwrap();
+    let expected_fac_fac: f64 = reference
+        .iter()
+        .filter(|(s, _)| s.windows(2).any(|w| w[0] == "fac" && w[1] == "fac"))
+        .map(|(_, d)| d)
+        .sum();
+    assert!(
+        approx(fac_fac.total_value, expected_fac_fac),
+        "{} != {}",
+        fac_fac.total_value,
+        expected_fac_fac
+    );
+    for row in &callers.rows {
+        assert!(row.total_value <= root.total_value);
+    }
+    let caller_rows = m.callers(fac, SortBy::Total, usize::MAX);
+    let c = caller_rows.iter().find(|r| r.location_id == fac).unwrap();
+    assert!(approx(c.total_value, expected_fac_fac));
+    let callee_rows = m.callees(fac, SortBy::Total, usize::MAX);
+    let c = callee_rows.iter().find(|r| r.location_id == fac).unwrap();
+    assert!(approx(c.total_value, expected_fac_fac));
+
+    let do_stuff = loc_by_name(&m, "doStuff")[0];
+    let callees = m.callees(do_stuff, SortBy::Total, usize::MAX);
+    let expected_ds_fac: f64 = reference
+        .iter()
+        .filter(|(s, _)| s.windows(2).any(|w| w[0] == "doStuff" && w[1] == "fac"))
+        .map(|(_, d)| d)
+        .sum();
+    assert!(approx(
+        callees
+            .iter()
+            .find(|r| r.location_id == fac)
+            .unwrap()
+            .total_value,
+        expected_ds_fac
+    ));
+}
+
+/// Sum of sample durations for each location's recursion-safe total, from
+/// the independent reference.
+fn check_location_totals(name: &str) {
+    let Some(bytes) = fixture(name) else { return };
+    let m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let reference = reference_samples(&bytes);
+    let mut by_name: HashMap<&str, f64> = HashMap::new();
+    for (stack, d) in &reference {
+        let unique: HashSet<&str> = stack.iter().map(String::as_str).collect();
+        for f in unique {
+            *by_name.entry(f).or_default() += d;
+        }
+    }
+    // Only names that map to a single location can be compared by name.
+    let t = m.locations();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for n in &t.function_name {
+        *counts.entry(n).or_default() += 1;
+    }
+    let mut checked = 0;
+    for loc in 0..t.len() as u32 {
+        let n = t.function_name[loc as usize].as_str();
+        if counts[n] == 1 && n != "(root)" {
+            let s = m.location_stats(loc).unwrap();
+            let expected = by_name.get(n).copied().unwrap_or(0.0);
+            assert!(
+                approx(s.total_value, expected),
+                "{name} {n}: {} != {expected}",
+                s.total_value
+            );
+            assert!(s.total_value <= m.info().total + 1e-6);
+            checked += 1;
+        }
+    }
+    assert!(checked > 10);
+}
+
+#[test]
+fn location_totals_match_reference_small() {
+    check_location_totals("issue173-recursion.cpuprofile");
+}
+
+#[test]
+fn top_down_merges_and_sums() {
+    let bytes = fixture("small.cpuprofile").unwrap();
+    let mut m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let roots = all_children(&mut m, TreeView::TopDown, None, SortBy::Total);
+    assert!(roots
+        .rows
+        .iter()
+        .all(|r| m.locations().function_name[r.location_id as usize] != "(root)"));
+    let samples_total: f64 = reference_samples(&bytes).iter().map(|s| s.1).sum();
+    let roots_total: f64 = roots.rows.iter().map(|r| r.total_value).sum();
+    assert!(approx(samples_total, roots_total));
+    // sorted by total desc
+    assert!(roots
+        .rows
+        .windows(2)
+        .all(|w| w[0].total_value >= w[1].total_value));
+
+    // every row: total = self + sum(children total), unique locations among siblings
+    let mut stack: Vec<u32> = roots.rows.iter().map(|r| r.id).collect();
+    while let Some(id) = stack.pop() {
+        let kids = all_children(&mut m, TreeView::TopDown, Some(id), SortBy::SelfValue);
+        let locs: HashSet<u32> = kids.rows.iter().map(|r| r.location_id).collect();
+        assert_eq!(locs.len(), kids.rows.len());
+        let anc = m.ancestors(TreeView::TopDown, id).unwrap();
+        assert_eq!(*anc.last().unwrap(), id);
+        for k in &kids.rows {
+            assert_eq!(
+                m.ancestors(TreeView::TopDown, k.id).unwrap().len(),
+                anc.len() + 1
+            );
+        }
+        assert!(kids
+            .rows
+            .windows(2)
+            .all(|w| w[0].self_value >= w[1].self_value));
+        stack.extend(kids.rows.iter().map(|r| r.id));
+    }
+}
+
+#[test]
+fn bottom_up_children_are_bounded_by_parent() {
+    let name = if fixture("tsc-large.cpuprofile").is_some() {
+        "tsc-large.cpuprofile"
+    } else {
+        "small.cpuprofile"
+    };
+    let bytes = fixture(name).unwrap();
+    let mut m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let roots = all_children(&mut m, TreeView::BottomUp, None, SortBy::SelfValue);
+    let self_sum: f64 = roots.rows.iter().map(|r| r.self_value).sum();
+    let samples_total: f64 = reference_samples(&bytes).iter().map(|s| s.1).sum();
+    assert!(approx(self_sum, samples_total));
+    for r in &roots.rows {
+        assert!(r.self_value > 0.0);
+        let s = m.location_stats(r.location_id).unwrap();
+        assert_eq!((r.self_value, r.total_value), (s.self_value, s.total_value));
+    }
+    let mut stack: Vec<(TreeRow, usize)> =
+        roots.rows.iter().take(20).map(|r| (r.clone(), 0)).collect();
+    let mut visited = 0;
+    while let Some((row, depth)) = stack.pop() {
+        visited += 1;
+        let kids = all_children(&mut m, TreeView::BottomUp, Some(row.id), SortBy::Total);
+        assert_eq!(kids.total, row.child_count);
+        let kid_self: f64 = kids.rows.iter().map(|k| k.self_value).sum();
+        assert!(kid_self <= row.self_value + 1e-6);
+        for k in &kids.rows {
+            assert!(k.total_value <= row.total_value + 1e-6);
+            assert!(k.self_value <= row.self_value + 1e-6);
+            assert_eq!(
+                m.ancestors(TreeView::BottomUp, k.id).unwrap().len(),
+                depth + 2
+            );
+        }
+        if depth < 6 {
+            stack.extend(kids.rows.into_iter().take(5).map(|k| (k, depth + 1)));
+        }
+    }
+    assert!(visited > 20);
+    // ids are stable: asking again returns the same rows
+    let again = all_children(&mut m, TreeView::BottomUp, None, SortBy::SelfValue);
+    assert_eq!(again, roots);
+}
+
+#[test]
+fn filter_shows_matches_and_their_ancestors() {
+    let bytes = fixture("issue173-recursion.cpuprofile").unwrap();
+    let mut m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let fac = loc_by_name(&m, "fac")[0];
+    let mask: Vec<bool> = (0..m.locations().len() as u32).map(|l| l == fac).collect();
+    assert_eq!(m.set_filter(Some(mask)).unwrap(), 1);
+    assert!(m.set_filter(Some(vec![true])).is_err());
+
+    for view in [TreeView::TopDown, TreeView::BottomUp] {
+        let mut stack = vec![None];
+        let mut saw_match = false;
+        while let Some(parent) = stack.pop() {
+            let kids = all_children(&mut m, view, parent, SortBy::Total);
+            assert_eq!(kids.total as usize, kids.rows.len());
+            for k in &kids.rows {
+                let matches = k.matches.unwrap();
+                assert_eq!(matches, k.location_id == fac);
+                saw_match |= matches;
+                if !matches {
+                    // must have a visible (matching) descendant
+                    assert!(
+                        all_children(&mut m, view, Some(k.id), SortBy::Total).total > 0,
+                        "{view:?} row {k:?}"
+                    );
+                }
+                stack.push(Some(k.id));
+            }
+        }
+        assert!(saw_match);
+    }
+
+    // paging is consistent with the full list
+    let full = all_children(&mut m, TreeView::BottomUp, None, SortBy::Name);
+    let mut paged = Vec::new();
+    let mut offset = 0;
+    loop {
+        let page = m
+            .children(TreeView::BottomUp, None, SortBy::Name, offset, 1)
+            .unwrap();
+        assert_eq!(page.total, full.total);
+        if page.rows.is_empty() {
+            break;
+        }
+        offset += page.rows.len();
+        paged.extend(page.rows);
+    }
+    assert_eq!(paged, full.rows);
+
+    m.set_filter(None).unwrap();
+    let all = all_children(&mut m, TreeView::BottomUp, None, SortBy::Name);
+    assert!(all.total > full.total);
+    assert!(all.rows.iter().all(|r| r.matches.is_none()));
+}
+
+#[test]
+fn chronological_flame_covers_samples() {
+    let bytes = fixture("small.cpuprofile").unwrap();
+    let m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let total = m.info().total;
+    let q = FlameQuery {
+        mode: FlameMode::Chronological,
+        start: 0.0,
+        end: total,
+        min_width: 0.0,
+    };
+    let f = m.flame(&q).unwrap();
+    assert_eq!(f.total, total);
+    check_flame_shape(&m, FlameMode::Chronological, &f);
+    let reference = reference_samples(&bytes);
+    let non_empty: f64 = reference
+        .iter()
+        .filter(|s| !s.0.is_empty())
+        .map(|s| s.1)
+        .sum();
+    let depth0: f64 = (0..f.x1.len())
+        .filter(|&i| f.depth[i] == 0)
+        .map(|i| f.x2[i] - f.x1[i])
+        .sum();
+    assert!(approx(non_empty, depth0));
+    // consecutive samples sharing a prefix are merged: no two adjacent boxes
+    // at depth 0 touching with the same location
+    for i in 1..f.x1.len() {
+        if f.depth[i] == f.depth[i - 1] && f.depth[i] == 0 && f.x1[i] == f.x2[i - 1] {
+            assert_ne!(f.location_id[i], f.location_id[i - 1]);
+        }
+    }
+}
+
+fn check_flame_shape(m: &CallTreeModel, mode: FlameMode, f: &FlameBoxes) {
+    assert!(!f.x1.is_empty());
+    for i in 1..f.x1.len() {
+        assert!(
+            (f.depth[i - 1], f.x1[i - 1]) <= (f.depth[i], f.x1[i]),
+            "sorted by (depth, x1)"
+        );
+    }
+    assert_eq!(*f.depth.iter().max().unwrap() as u32, f.max_depth);
+    for i in (0..f.x1.len()).step_by(7) {
+        let d = m.flame_box_details(mode, f.box_id[i]).unwrap().unwrap();
+        assert_eq!(d.stack.len() as u32, d.depth + 1);
+        assert_eq!(d.stack.last().unwrap().box_id, f.box_id[i]);
+        assert!(d.self_value <= d.total_value + 1e-6);
+        // nested in the parent's range
+        if d.depth > 0 {
+            let p = m
+                .flame_box_details(mode, d.stack[d.stack.len() - 2].box_id)
+                .unwrap()
+                .unwrap();
+            assert!(p.x1 <= d.x1 && d.x2 <= p.x2 + 1e-6);
+        }
+    }
+    assert!(m.flame_box_details(mode, u32::MAX).unwrap().is_none());
+}
+
+#[test]
+fn flame_lod_and_range_queries() {
+    let name = if fixture("tsc-large.cpuprofile").is_some() {
+        "tsc-large.cpuprofile"
+    } else {
+        "small.cpuprofile"
+    };
+    let m = CallTreeModel::from_cpu_profile(&fixture(name).unwrap()).unwrap();
+    for mode in [FlameMode::Chronological, FlameMode::LeftHeavy] {
+        let all = m
+            .flame(&FlameQuery {
+                mode,
+                start: 0.0,
+                end: f64::INFINITY,
+                min_width: 0.0,
+            })
+            .unwrap();
+        check_flame_shape(&m, mode, &all);
+        let total = all.total;
+        let lod = m
+            .flame(&FlameQuery {
+                mode,
+                start: 0.0,
+                end: total,
+                min_width: total / 2000.0,
+            })
+            .unwrap();
+        assert!(lod.x1.len() <= all.x1.len());
+        assert!((0..lod.x1.len()).all(|i| lod.x2[i] - lod.x1[i] >= total / 2000.0));
+        // every wide box from the full set is present in the LOD set
+        let wide = (0..all.x1.len())
+            .filter(|&i| all.x2[i] - all.x1[i] >= total / 2000.0)
+            .count();
+        assert_eq!(wide, lod.x1.len());
+        let (s, e) = (total * 0.25, total * 0.5);
+        let range = m
+            .flame(&FlameQuery {
+                mode,
+                start: s,
+                end: e,
+                min_width: 0.0,
+            })
+            .unwrap();
+        let expected = (0..all.x1.len())
+            .filter(|&i| all.x2[i] > s && all.x1[i] < e)
+            .count();
+        assert_eq!(range.x1.len(), expected);
+        assert!(range.matches.is_none());
+    }
+}
+
+#[test]
+fn left_heavy_places_self_like_build_left_heavy_columns() {
+    // root -> a (self 5) -> [b (total 10), c (total 2)]
+    let p = br#"{"nodes":[
+      {"id":1,"callFrame":{"functionName":"(root)","scriptId":"0","url":"","lineNumber":-1,"columnNumber":-1},"children":[2]},
+      {"id":2,"callFrame":{"functionName":"a","scriptId":"1","url":"a.js","lineNumber":1,"columnNumber":1},"children":[3,4]},
+      {"id":3,"callFrame":{"functionName":"b","scriptId":"1","url":"a.js","lineNumber":2,"columnNumber":1}},
+      {"id":4,"callFrame":{"functionName":"c","scriptId":"1","url":"a.js","lineNumber":3,"columnNumber":1}}
+    ],"startTime":0,"endTime":17,"samples":[4,2,3],"timeDeltas":[0,2,5]}"#;
+    let m = CallTreeModel::from_cpu_profile(p).unwrap();
+    let f = m
+        .flame(&FlameQuery {
+            mode: FlameMode::LeftHeavy,
+            start: 0.0,
+            end: 100.0,
+            min_width: 0.0,
+        })
+        .unwrap();
+    let names: Vec<&str> = f
+        .location_id
+        .iter()
+        .map(|&l| m.locations().function_name[l as usize].as_str())
+        .collect();
+    assert_eq!(names, vec!["a", "b", "c"]);
+    assert_eq!(f.total, 17.0);
+    assert_eq!((f.x1[1], f.x2[1]), (0.0, 10.0)); // b first (10 > self 5)
+    assert_eq!((f.x1[2], f.x2[2]), (15.0, 17.0)); // then self (5), then c (2)
+    let chrono = m
+        .flame(&FlameQuery {
+            mode: FlameMode::Chronological,
+            start: 0.0,
+            end: 100.0,
+            min_width: 0.0,
+        })
+        .unwrap();
+    // c [0,2), a self [2,7), b [7,17); "a" spans everything as one box
+    assert_eq!(chrono.x1.len(), 3);
+    assert_eq!((chrono.x1[0], chrono.x2[0]), (0.0, 17.0));
+    let d = m
+        .flame_box_details(FlameMode::Chronological, chrono.box_id[0])
+        .unwrap()
+        .unwrap();
+    assert_eq!((d.self_value, d.total_value), (5.0, 17.0));
+}
+
+#[test]
+fn gc_samples_stack_on_previous_frame_and_parent_encoding() {
+    // Uses `parent` instead of `children` and unsorted ids.
+    let p = br#"{"nodes":[
+      {"id":9,"callFrame":{"functionName":"b","scriptId":1,"url":"a.js","lineNumber":2,"columnNumber":1},"parent":5},
+      {"id":1,"callFrame":{"functionName":"(root)","scriptId":"0","url":"","lineNumber":-1,"columnNumber":-1}},
+      {"id":5,"callFrame":{"functionName":"a","scriptId":1,"url":"a.js","lineNumber":1,"columnNumber":1},"parent":1},
+      {"id":7,"callFrame":{"functionName":"(garbage collector)","scriptId":"0","url":"","lineNumber":-1,"columnNumber":-1},"parent":1}
+    ],"startTime":0,"endTime":40,"samples":[9,7,7,9],"timeDeltas":[0,10,10,10]}"#;
+    let m = CallTreeModel::from_cpu_profile(p).unwrap();
+    let f = m
+        .flame(&FlameQuery {
+            mode: FlameMode::Chronological,
+            start: 0.0,
+            end: 40.0,
+            min_width: 0.0,
+        })
+        .unwrap();
+    let boxes: Vec<(u16, &str, f64, f64)> = (0..f.x1.len())
+        .map(|i| {
+            (
+                f.depth[i],
+                m.locations().function_name[f.location_id[i] as usize].as_str(),
+                f.x1[i],
+                f.x2[i],
+            )
+        })
+        .collect();
+    assert_eq!(
+        boxes,
+        vec![
+            (0, "a", 0.0, 40.0),
+            (1, "b", 0.0, 40.0),
+            (2, "(garbage collector)", 10.0, 30.0)
+        ]
+    );
+    assert_eq!(
+        m.locations().category[f.location_id[2] as usize],
+        Category::System
+    );
+}
+
+#[test]
+fn heap_profile_model() {
+    let bytes = fixture("small.heapprofile").unwrap();
+    let mut m = CallTreeModel::from_heap_profile(&bytes).unwrap();
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    fn sum(n: &Value) -> f64 {
+        n["selfSize"].as_f64().unwrap()
+            + n["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(sum)
+                .sum::<f64>()
+    }
+    let total = sum(&v["head"]);
+    let info = m.info();
+    assert_eq!(info.kind, ProfileKind::Heap);
+    assert!(!info.has_timeline);
+    assert_eq!(info.start_time, None);
+    assert_eq!(info.total, total);
+    assert_eq!(info.sample_count, v["samples"].as_array().unwrap().len());
+    let roots = all_children(&mut m, TreeView::TopDown, None, SortBy::Total);
+    assert!(approx(
+        roots.rows.iter().map(|r| r.total_value).sum(),
+        total
+    ));
+    let bu = all_children(&mut m, TreeView::BottomUp, None, SortBy::SelfValue);
+    assert!(approx(bu.rows.iter().map(|r| r.self_value).sum(), total));
+    assert!(m
+        .flame(&FlameQuery {
+            mode: FlameMode::Chronological,
+            start: 0.0,
+            end: 1.0,
+            min_width: 0.0
+        })
+        .is_err());
+    let f = m
+        .flame(&FlameQuery {
+            mode: FlameMode::LeftHeavy,
+            start: 0.0,
+            end: total,
+            min_width: 0.0,
+        })
+        .unwrap();
+    assert!(approx(f.total, total));
+    check_flame_shape(&m, FlameMode::LeftHeavy, &f);
+    if let Some(large) = fixture("large.heapprofile") {
+        let m = CallTreeModel::from_heap_profile(&large).unwrap();
+        assert!(m.info().total > 0.0);
+    }
+}
+
+#[test]
+fn annotations_by_basename() {
+    let bytes = fixture("small.cpuprofile").unwrap();
+    let m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
+    let t = m.locations();
+    let loc = (0..t.len())
+        .find(|&l| t.url[l].ends_with(".mjs") || t.url[l].ends_with(".js"))
+        .unwrap();
+    let base = path::basename(&t.url[loc]).to_string();
+    let rows = m.annotations_for_basename(&base);
+    assert!(rows.iter().any(|r| r.location_id == loc as u32));
+    for r in &rows {
+        assert_eq!(path::basename(&t.url[r.location_id as usize]), base);
+        let s = m.location_stats(r.location_id).unwrap();
+        assert_eq!(
+            (r.self_value, r.total_value, r.ticks),
+            (s.self_value, s.total_value, s.ticks)
+        );
+    }
+    // a full path is reduced to its basename
+    assert_eq!(
+        m.annotations_for_basename(&format!("/some/dir/{base}")),
+        rows
+    );
+    assert!(m.annotations_for_basename("does-not-exist.js").is_empty());
+    let ticks: f64 = (0..t.len() as u32)
+        .map(|l| m.location_stats(l).unwrap().ticks)
+        .sum();
+    assert!(ticks > 0.0);
+}
+
+#[test]
+fn file_urls_become_paths_without_vscode() {
+    let p = br#"{"nodes":[
+      {"id":1,"callFrame":{"functionName":"(root)","scriptId":"0","url":"","lineNumber":-1,"columnNumber":-1},"children":[2,3]},
+      {"id":2,"callFrame":{"functionName":"","scriptId":"1","url":"file:///C:/work/a.js","lineNumber":4,"columnNumber":2}},
+      {"id":3,"callFrame":{"functionName":"m","scriptId":"2","url":"file:///w/node_modules/x/i.js","lineNumber":0,"columnNumber":0}}
+    ],"startTime":0,"endTime":2,"samples":[2,3],"timeDeltas":[0,1]}"#;
+    let m = CallTreeModel::from_cpu_profile(p).unwrap();
+    let t = m.locations();
+    let a = (0..t.len()).find(|&l| t.url[l].ends_with("a.js")).unwrap();
+    assert_eq!(t.function_name[a], "(anonymous)");
+    assert_eq!(t.src[a].as_ref().unwrap().path, "c:/work/a.js");
+    assert_eq!(t.src[a].as_ref().unwrap().line_number, 5);
+    assert_eq!(t.display_line(a), 5);
+    assert_eq!(t.category[a], Category::User);
+    let mi = (0..t.len()).find(|&l| t.function_name[l] == "m").unwrap();
+    assert_eq!(t.category[mi], Category::Module);
+    let root = (0..t.len())
+        .find(|&l| t.function_name[l] == "(root)")
+        .unwrap();
+    assert_eq!(t.src[root], None);
+    assert_eq!(t.category[root], Category::System);
+}

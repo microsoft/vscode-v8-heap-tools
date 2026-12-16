@@ -268,7 +268,7 @@ mod tests {
             f(self.name)
         }
         fn string_prop(&self, name: &str) -> Option<Cow<'_, str>> {
-            (name == "name").then(|| Cow::Borrowed(self.name))
+            (name == "name").then_some(Cow::Borrowed(self.name))
         }
         fn number_prop(&self, name: &str) -> Option<f64> {
             (name == "n").then_some(self.n)
