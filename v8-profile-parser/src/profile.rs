@@ -8,7 +8,7 @@
 
 use crate::fxhash::FxHashMap;
 use crate::locations::{LocationBuilder, LocationTable};
-use crate::parse::{self, RawHeapNode};
+use crate::parse;
 use crate::Error;
 
 pub(crate) const NONE: u32 = u32::MAX;
@@ -267,32 +267,22 @@ impl Profile {
         let mut locs = LocationBuilder::new(raw.vscode.as_ref());
         let root_path = locs.root_path().map(str::to_string);
 
-        // Flatten the recursive tree; raw index = DFS visitation order.
-        let mut flat: Vec<&RawHeapNode> = Vec::new();
-        let mut edges: Vec<(u32, u32)> = Vec::new();
-        let mut stack: Vec<(&RawHeapNode, u32)> = vec![(&raw.head, NONE)];
-        while let Some((node, parent)) = stack.pop() {
-            let i = flat.len() as u32;
-            flat.push(node);
-            if parent != NONE {
-                edges.push((parent, i));
-            }
-            stack.extend(node.children.iter().rev().map(|c| (c, i)));
-        }
-        let mut has_parent = vec![false; flat.len()];
-        for &(_, c) in &edges {
-            has_parent[c as usize] = true;
-        }
-        let location: Vec<u32> = flat
-            .iter()
-            .map(|n| locs.resolve(n.location_id, &n.call_frame))
+        // The parser already flattened the tree in preorder.
+        let nodes = &raw.head;
+        let edges: Vec<(u32, u32)> = (0..nodes.len() as u32)
+            .filter(|&i| nodes.parent[i as usize] != NONE)
+            .map(|i| (nodes.parent[i as usize], i))
+            .collect();
+        let has_parent: Vec<bool> = nodes.parent.iter().map(|&p| p != NONE).collect();
+        let location: Vec<u32> = (0..nodes.len())
+            .map(|i| locs.resolve(nodes.location_id[i], &nodes.call_frame[i]))
             .collect();
         let tree = RawTree::from_edges(location, &edges, &has_parent);
         let (order, pre_of_raw) = tree.preorder();
-        let self_value: Vec<f64> = order.iter().map(|&r| flat[r as usize].self_size).collect();
+        let self_value: Vec<f64> = order.iter().map(|&r| nodes.self_size[r as usize]).collect();
         let is_root_name: Vec<bool> = order
             .iter()
-            .map(|&r| flat[r as usize].call_frame.function_name == "(root)")
+            .map(|&r| nodes.call_frame[r as usize].function_name == "(root)")
             .collect();
         let node_ticks = vec![0.0; order.len()];
 

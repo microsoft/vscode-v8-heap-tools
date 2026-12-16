@@ -235,3 +235,61 @@ describe('large profile', { skip: !existsSync(join(fixtures, 'tsc-large.cpuprofi
     assert.ok(f.maxDepth > 100);
   });
 });
+
+describe('deep profiles', () => {
+  const heapChain = depth => {
+    let s = '';
+    for (let i = 0; i < depth; i++) {
+      s += `{"callFrame":{"functionName":"f${i % 7}","scriptId":"1","url":"a.js","lineNumber":${i % 7},"columnNumber":0},"selfSize":${i === depth - 1 ? 64 : 1},"id":${i + 1},"children":[`;
+    }
+    return new TextEncoder().encode(`{"head":${s}${']}'.repeat(depth)},"samples":[]}`);
+  };
+  const cpuChain = depth => {
+    const nodes = [];
+    for (let id = 1; id <= depth; id++) {
+      nodes.push({
+        id,
+        callFrame: { functionName: `f${id % 5}`, scriptId: '1', url: 'a.js', lineNumber: id % 5, columnNumber: 0 },
+        ...(id < depth ? { children: [id + 1] } : {}),
+      });
+    }
+    const p = { nodes, startTime: 0, endTime: 100, samples: [depth, depth >> 1, depth, 2], timeDeltas: [0, 10, 20, 30] };
+    return new TextEncoder().encode(JSON.stringify(p));
+  };
+  const exercise = (model, depth) => {
+    const info = model.getInfo();
+    assert.equal(info.nodeCount, depth);
+    for (const view of [TreeView.TopDown, TreeView.BottomUp]) {
+      let parent = -1;
+      let last;
+      // Walking every bottom-up level of a self-recursive chain is quadratic
+      // by nature (each caller row covers ~depth/5 chains), so stop at 2,000.
+      for (let i = 0; i < (view === TreeView.TopDown ? depth : 2000); i++) {
+        const { rows } = model.getChildren(view, parent, SortBy.Total, 0, 1);
+        if (!rows.length) break;
+        parent = last = rows[0].id;
+      }
+      assert.ok(model.getAncestors(view, last).length >= 1000);
+    }
+    for (const mode of info.hasTimeline ? [FlameMode.Chronological, FlameMode.LeftHeavy] : [FlameMode.LeftHeavy]) {
+      const f = model.getFlame({ mode, start: 0, end: info.total, minWidth: 0 });
+      assert.equal(f.maxDepth, depth - 1);
+      assert.equal(model.getFlameBoxDetails(mode, f.boxId[f.boxId.length - 1]).stack.length, depth);
+    }
+    model.setFilter({ type: 'text', value: 'f1', regex: false, caseSensitive: true });
+    model.getChildren(TreeView.BottomUp, -1, SortBy.Total, 0, 10);
+    model.free();
+  };
+
+  it('loads a 5,000-deep heap profile', () => exercise(CallTreeModel.fromHeapProfile(heapChain(5000)), 5000));
+
+  it('rejects a 20,000-deep heap profile without corrupting the instance', () => {
+    assert.throws(() => CallTreeModel.fromHeapProfile(heapChain(20000)), /deeper than 10000 frames/);
+    const info = CallTreeModel.fromHeapProfile(fixture('small.heapprofile')).getInfo();
+    assert.equal(info.kind, 'heapprofile');
+  });
+
+  it('loads 5,000- and 20,000-deep CPU profiles', () => {
+    for (const depth of [5000, 20000]) exercise(CallTreeModel.fromCpuProfile(cpuChain(depth)), depth);
+  });
+});

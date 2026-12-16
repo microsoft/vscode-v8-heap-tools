@@ -48,6 +48,14 @@ Values are microseconds for CPU profiles and bytes for heap profiles.
   follow `categorize`. Empty function names are shown as `(anonymous)`.
 - **The `(root)` node** (a root named `(root)` with no self value) is not
   shown: its children are the roots of the views and the flame chart.
+- **Deep stacks.** Nothing recurses per stack frame: the heap profile's nested
+  `head` tree is parsed by an iterative scanner (serde only parses the shallow
+  leaves, with serde_json's default recursion limit), and all tree, view and
+  flame algorithms use explicit stacks. Heap profiles deeper than 10,000
+  frames are rejected with `Error::Parse`. CPU profiles store nodes flat, so
+  they have no depth cap. On wasm, recursion is limited by both the 1 MiB
+  shadow stack and V8's native stack; serde-style recursive parsing failed
+  at about 4,500 frames, which is why it isn't used for the tree.
 - **Sample times** follow the existing visualizer semantics: `timeDeltas[0]`
   is the gap before the first sample, sample `i` lasts `timeDeltas[i + 1]`
   (until the next sample), and the last sample lasts until `endTime`. Like

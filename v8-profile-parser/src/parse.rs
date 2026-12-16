@@ -7,6 +7,7 @@ use std::borrow::Cow;
 
 use serde::{de, Deserialize, Deserializer};
 
+use crate::json::Scanner;
 use crate::Error;
 
 /// `Runtime.CallFrame`.
@@ -27,6 +28,18 @@ pub(crate) struct RawCallFrame<'a> {
 
 fn minus_one() -> i32 {
     -1
+}
+
+impl Default for RawCallFrame<'_> {
+    fn default() -> Self {
+        RawCallFrame {
+            function_name: Cow::Borrowed(""),
+            script_id: Cow::Borrowed(""),
+            url: Cow::Borrowed(""),
+            line_number: -1,
+            column_number: -1,
+        }
+    }
 }
 
 /// `scriptId` is a string in CDP, but some producers emit a number.
@@ -247,23 +260,118 @@ pub(crate) struct RawCpuProfile<'a> {
     pub vscode: Option<RawVscode<'a>>,
 }
 
-/// `HeapProfiler.SamplingHeapProfileNode`.
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RawHeapNode<'a> {
-    #[serde(borrow)]
-    pub call_frame: RawCallFrame<'a>,
-    #[serde(default)]
-    pub self_size: f64,
-    #[allow(dead_code)]
-    #[serde(default)]
-    pub id: i64,
-    #[serde(default, borrow)]
-    pub children: Vec<RawHeapNode<'a>>,
-    #[serde(default)]
-    pub location_id: Option<i64>,
+/// `HeapProfiler.SamplingHeapProfileNode` tree, flattened in document order
+/// (= preorder) by an iterative parser: no recursion per stack frame while
+/// parsing, and no owned recursive tree (or recursive drop) afterwards.
+#[derive(Debug, Default)]
+pub(crate) struct RawHeapNodes<'a> {
+    pub call_frame: Vec<RawCallFrame<'a>>,
+    pub self_size: Vec<f64>,
+    pub location_id: Vec<Option<i64>>,
+    /// Index of the parent node, `u32::MAX` for the head.
+    pub parent: Vec<u32>,
 }
 
+impl RawHeapNodes<'_> {
+    pub fn len(&self) -> usize {
+        self.self_size.len()
+    }
+}
+
+/// Maximum stack depth (frames) accepted in a heap profile tree.
+pub(crate) const MAX_TREE_DEPTH: usize = 10_000;
+
+/// Parses a node object (and all its descendants) iteratively.
+fn parse_heap_tree<'a>(s: &mut Scanner<'a>) -> Result<RawHeapNodes<'a>, Error> {
+    enum Step {
+        /// Expecting a node object.
+        Node,
+        /// Inside the current node's object, after `{` (first) or a value.
+        Keys { first: bool },
+        /// Inside the current node's `children` array, after a child.
+        AfterChild,
+    }
+    let mut out = RawHeapNodes::default();
+    // Open nodes from the head down: (index, has callFrame).
+    let mut open: Vec<(u32, bool)> = Vec::new();
+    let mut step = Step::Node;
+    loop {
+        step = match step {
+            Step::Node => {
+                s.expect(b'{')?;
+                if open.len() >= MAX_TREE_DEPTH {
+                    return Err(s.error(&format!(
+                        "heap profile stacks deeper than {MAX_TREE_DEPTH} frames are not supported"
+                    )));
+                }
+                out.call_frame.push(RawCallFrame::default());
+                out.self_size.push(0.0);
+                out.location_id.push(None);
+                out.parent.push(open.last().map_or(u32::MAX, |o| o.0));
+                open.push((out.len() as u32 - 1, false));
+                Step::Keys { first: true }
+            }
+            Step::Keys { first } => {
+                if s.eat(b'}') {
+                    let (_, has_call_frame) = open.pop().unwrap();
+                    if !has_call_frame {
+                        return Err(s.error("missing field `callFrame`"));
+                    }
+                    if open.is_empty() {
+                        return Ok(out);
+                    }
+                    Step::AfterChild
+                } else {
+                    if !first {
+                        s.expect(b',')?;
+                    }
+                    let key = s.key()?;
+                    let (index, has_call_frame) = open.last_mut().unwrap();
+                    let i = *index as usize;
+                    match key.as_ref() {
+                        "children" => {
+                            if s.eat(b'[') {
+                                if s.eat(b']') {
+                                    Step::Keys { first: false }
+                                } else {
+                                    Step::Node
+                                }
+                            } else {
+                                s.parse::<()>()?; // null
+                                Step::Keys { first: false }
+                            }
+                        }
+                        "callFrame" => {
+                            out.call_frame[i] = s.parse()?;
+                            *has_call_frame = true;
+                            Step::Keys { first: false }
+                        }
+                        "selfSize" => {
+                            out.self_size[i] = s.parse::<Option<f64>>()?.unwrap_or(0.0);
+                            Step::Keys { first: false }
+                        }
+                        "locationId" => {
+                            out.location_id[i] = s.parse()?;
+                            Step::Keys { first: false }
+                        }
+                        _ => {
+                            s.value()?;
+                            Step::Keys { first: false }
+                        }
+                    }
+                }
+            }
+            Step::AfterChild => {
+                if s.eat(b',') {
+                    Step::Node
+                } else {
+                    s.expect(b']')?;
+                    Step::Keys { first: false }
+                }
+            }
+        };
+    }
+}
 /// `HeapProfiler.SamplingHeapProfileSample`.
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -277,17 +385,12 @@ pub(crate) struct RawHeapSample {
 }
 
 /// `HeapProfiler.SamplingHeapProfile`.
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub(crate) struct RawHeapProfile<'a> {
-    #[serde(borrow)]
-    pub head: RawHeapNode<'a>,
-    #[serde(default)]
+    pub head: RawHeapNodes<'a>,
     pub samples: Vec<RawHeapSample>,
-    #[serde(default, rename = "$vscode")]
     pub vscode: Option<RawVscode<'a>>,
 }
-
 /// The `$vscode` annotations added by js-debug.
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -331,13 +434,9 @@ pub(crate) struct RawSource {
 }
 
 fn from_slice<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, Error> {
-    let mut de = serde_json::Deserializer::from_slice(bytes);
-    // Heap profile trees nest two JSON levels per stack frame; serde_json's
-    // default limit of 128 would reject stacks deeper than ~64 frames.
-    de.disable_recursion_limit();
-    let value = T::deserialize(&mut de).map_err(|e| Error::Parse(e.to_string()))?;
-    de.end().map_err(|e| Error::Parse(e.to_string()))?;
-    Ok(value)
+    // serde_json's default recursion limit (128) stays on: CPU profiles and
+    // the leaves of heap profiles are shallow.
+    serde_json::from_slice(bytes).map_err(|e| Error::Parse(e.to_string()))
 }
 
 pub(crate) fn parse_cpu_profile(bytes: &[u8]) -> Result<RawCpuProfile<'_>, Error> {
@@ -345,5 +444,63 @@ pub(crate) fn parse_cpu_profile(bytes: &[u8]) -> Result<RawCpuProfile<'_>, Error
 }
 
 pub(crate) fn parse_heap_profile(bytes: &[u8]) -> Result<RawHeapProfile<'_>, Error> {
-    from_slice(bytes)
+    let mut s = Scanner::new(bytes);
+    let (mut head, mut samples, mut vscode) = (None, Vec::new(), None);
+    s.expect(b'{')?;
+    let mut first = true;
+    while !s.eat(b'}') {
+        if !first {
+            s.expect(b',')?;
+        }
+        first = false;
+        match s.key()?.as_ref() {
+            "head" => head = Some(parse_heap_tree(&mut s)?),
+            "samples" => samples = s.parse::<Option<Vec<RawHeapSample>>>()?.unwrap_or_default(),
+            "$vscode" => vscode = s.parse()?,
+            _ => {
+                s.value()?;
+            }
+        }
+    }
+    s.end()?;
+    Ok(RawHeapProfile {
+        head: head.ok_or_else(|| Error::Parse("missing field `head`".into()))?,
+        samples,
+        vscode,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heap_tree_is_flattened_in_preorder() {
+        let cf = |n: &str| {
+            format!(
+                r#"{{"functionName":"{n}","scriptId":"1","url":"","lineNumber":0,"columnNumber":0}}"#
+            )
+        };
+        let json = format!(
+            r#"{{"x":[[{{}}]],"head":{{"children":[{{"callFrame":{a},"selfSize":3,"children":[]}},{{"callFrame":{b},"children":[{{"callFrame":{c},"selfSize":1,"extra":{{"y":[1]}}}}]}}],"callFrame":{r},"selfSize":0}},"samples":[{{"size":1,"nodeId":2,"ordinal":1}}]}}"#,
+            a = cf("a"),
+            b = cf("b"),
+            c = cf("c"),
+            r = cf("(root)")
+        );
+        let p = parse_heap_profile(json.as_bytes()).unwrap();
+        let names: Vec<&str> = p
+            .head
+            .call_frame
+            .iter()
+            .map(|c| c.function_name.as_ref())
+            .collect();
+        assert_eq!(names, ["(root)", "a", "b", "c"]);
+        assert_eq!(p.head.parent, [u32::MAX, 0, 0, 2]);
+        assert_eq!(p.head.self_size, [0.0, 3.0, 0.0, 1.0]);
+        assert_eq!(p.samples.len(), 1);
+        assert!(parse_heap_profile(br#"{"head":{"children":[]}}"#).is_err());
+        assert!(parse_heap_profile(br#"{"head":{"callFrame":{},"children":[}"#).is_err());
+        assert!(parse_heap_profile(br#"{"samples":[]}"#).is_err());
+    }
 }

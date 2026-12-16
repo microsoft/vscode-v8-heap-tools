@@ -733,3 +733,140 @@ fn file_urls_become_paths_without_vscode() {
     assert_eq!(t.src[root], None);
     assert_eq!(t.category[root], Category::System);
 }
+
+/// A heap profile whose tree is a single chain `depth` frames deep.
+fn deep_heap_profile(depth: usize) -> String {
+    let mut s = String::from(r#"{"head":"#);
+    for i in 0..depth {
+        let self_size = if i + 1 == depth { 64 } else { 1 };
+        s.push_str(&format!(
+            r#"{{"callFrame":{{"functionName":"f{}","scriptId":"1","url":"a.js","lineNumber":{},"columnNumber":0}},"selfSize":{self_size},"id":{},"children":["#,
+            i % 7,
+            i % 7,
+            i + 1
+        ));
+    }
+    for _ in 0..depth {
+        s.push_str("]}");
+    }
+    s.push_str(r#","samples":[]}"#);
+    s
+}
+
+/// A CPU profile whose nodes form a single chain `depth` frames deep, with
+/// samples at a few depths.
+fn deep_cpu_profile(depth: usize) -> String {
+    let nodes: Vec<String> = (1..=depth)
+        .map(|id| {
+            let children = if id < depth { format!(r#","children":[{}]"#, id + 1) } else { String::new() };
+            format!(
+                r#"{{"id":{id},"callFrame":{{"functionName":"f{}","scriptId":"1","url":"a.js","lineNumber":{},"columnNumber":0}}{children}}}"#,
+                id % 5,
+                id % 5
+            )
+        })
+        .collect();
+    let samples: Vec<String> = [depth, depth / 2, depth, 2]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    format!(
+        r#"{{"nodes":[{}],"startTime":0,"endTime":100,"samples":[{}],"timeDeltas":[0,10,20,30]}}"#,
+        nodes.join(","),
+        samples.join(",")
+    )
+}
+
+/// Exercises every query on a deep model; nothing may recurse per frame.
+fn exercise_deep_model(mut m: CallTreeModel, depth: usize) {
+    let total = m.info().total;
+    for view in [TreeView::TopDown, TreeView::BottomUp] {
+        let mut parent = None;
+        let mut last = None;
+        // Walking every bottom-up level of a self-recursive chain is quadratic by
+        // nature (each caller row covers ~depth/5 chains), so stop at 2,000.
+        let levels = if view == TreeView::TopDown {
+            depth
+        } else {
+            2_000
+        };
+        for _ in 0..levels {
+            match m
+                .children(view, parent, SortBy::Total, 0, 1)
+                .unwrap()
+                .rows
+                .first()
+            {
+                Some(r) => {
+                    parent = Some(r.id);
+                    last = Some(r.id);
+                }
+                None => break,
+            }
+        }
+        let chain = m.ancestors(view, last.unwrap()).unwrap();
+        assert!(chain.len() >= depth.min(1000), "{view:?}: {}", chain.len());
+    }
+    m.set_filter(Some((0..m.locations().len()).map(|l| l == 0).collect()))
+        .unwrap();
+    m.children(TreeView::TopDown, None, SortBy::Total, 0, 10)
+        .unwrap();
+    m.children(TreeView::BottomUp, None, SortBy::Total, 0, 10)
+        .unwrap();
+    let modes: &[FlameMode] = if m.info().has_timeline {
+        &[FlameMode::Chronological, FlameMode::LeftHeavy]
+    } else {
+        &[FlameMode::LeftHeavy]
+    };
+    for &mode in modes {
+        let f = m
+            .flame(&FlameQuery {
+                mode,
+                start: 0.0,
+                end: total,
+                min_width: 0.0,
+            })
+            .unwrap();
+        assert!(f.max_depth as usize + 1 >= depth.min(u16::MAX as usize));
+        let deepest = f.box_id[f.box_id.len() - 1];
+        assert_eq!(
+            m.flame_box_details(mode, deepest)
+                .unwrap()
+                .unwrap()
+                .stack
+                .len(),
+            f.max_depth as usize + 1
+        );
+    }
+    for l in 0..m.locations().len() as u32 {
+        let s = m.location_stats(l).unwrap();
+        assert!(
+            s.total_value <= total + 1e-6,
+            "recursion-safe on deep chains"
+        );
+        m.callers(l, SortBy::Total, 10);
+        m.callees(l, SortBy::Total, 10);
+    }
+    m.annotations_for_basename("a.js");
+}
+
+#[test]
+fn deep_heap_profiles() {
+    let m = CallTreeModel::from_heap_profile(deep_heap_profile(5_000).as_bytes()).unwrap();
+    assert_eq!(m.info().node_count, 5_000);
+    exercise_deep_model(m, 5_000);
+    let err = CallTreeModel::from_heap_profile(deep_heap_profile(20_000).as_bytes()).unwrap_err();
+    assert!(
+        matches!(err, Error::Parse(ref e) if e.contains("deeper than")),
+        "{err}"
+    );
+}
+
+#[test]
+fn deep_cpu_profiles() {
+    for depth in [5_000, 20_000] {
+        let m = CallTreeModel::from_cpu_profile(deep_cpu_profile(depth).as_bytes()).unwrap();
+        assert_eq!(m.info().node_count, depth);
+        exercise_deep_model(m, depth);
+    }
+}

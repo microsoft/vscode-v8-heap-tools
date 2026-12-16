@@ -13,6 +13,7 @@
 
 mod flame;
 mod fxhash;
+mod json;
 mod locations;
 mod parse;
 pub mod path;
