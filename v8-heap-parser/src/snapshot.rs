@@ -681,14 +681,12 @@ impl HeapSnapshot {
             .filter(move |&e| self.edge_type(e) != EdgeType::Invisible)
     }
 
-    /// Retainer slots shown in DevTools' retainers view: excludes weak and
-    /// invisible edges and edges from the root.
+    /// All incoming edges of `i` (as retainer slots), including weak edges
+    /// and edges from the root; only DevTools' internal "invisible" edges
+    /// are left out.
     pub fn visible_retainers(&self, i: u32) -> impl Iterator<Item = u32> + '_ {
-        self.retainers(i).filter(move |&r| {
-            let e = self.retainer_edge(r);
-            let t = self.edge_type(e);
-            t != EdgeType::Invisible && t != EdgeType::Weak && self.retainer_node(r) != self.root
-        })
+        self.retainers(i)
+            .filter(move |&r| self.edge_type(self.retainer_edge(r)) != EdgeType::Invisible)
     }
 
     #[cfg(test)]

@@ -14,7 +14,7 @@ use v8_profile_parser as parser;
 use v8_profile_parser::{FlameMode, FlameQuery, LocationTable, ProfileKind, SortBy, TreeView};
 use wasm_bindgen::prelude::*;
 
-use crate::query::{Query, QueryExpr, QueryTarget};
+use crate::query::{check_js_query_depth, Query, QueryExpr, QueryTarget};
 
 fn to_js<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsError> {
     let serializer = serde_wasm_bindgen::Serializer::new()
@@ -172,6 +172,7 @@ impl CallTreeModel {
         let mask = if filter.is_null() || filter.is_undefined() {
             None
         } else {
+            check_js_query_depth(&filter).map_err(|e| JsError::new(&e))?;
             let expr: QueryExpr =
                 serde_wasm_bindgen::from_value(filter).map_err(|e| JsError::new(&e.to_string()))?;
             let query = Query::compile(&expr).map_err(|e| JsError::new(&e))?;

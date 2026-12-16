@@ -344,12 +344,25 @@ impl Filter {
         }
     }
 
+    /// Visible rows: matching, with a matching descendant, or with a matching
+    /// ancestor (a matching row shows its whole subtree).
     fn top_down_visible(&self, t: &TopDownTree) -> &[bool] {
         self.top_down_visible.get_or_init(|| {
             let mut vis: Vec<bool> = t.loc.iter().map(|&l| self.loc_match[l as usize]).collect();
             for i in (0..vis.len()).rev() {
                 if vis[i] && t.parent[i] != NONE {
                     vis[t.parent[i] as usize] = true;
+                }
+            }
+            // Preorder: parents come first, so their flag is final.
+            let mut under_match = vec![false; vis.len()];
+            for i in 0..vis.len() {
+                let par = t.parent[i];
+                if par != NONE
+                    && (under_match[par as usize] || self.loc_match[t.loc[par as usize] as usize])
+                {
+                    under_match[i] = true;
+                    vis[i] = true;
                 }
             }
             vis
@@ -497,7 +510,20 @@ impl Views {
                     2 => false,
                     _ => {
                         let row = &rows[id as usize];
-                        let visible = filter.loc_match[row.loc as usize] || {
+                        let under_match = || {
+                            let mut cur = row.parent;
+                            while cur != NONE {
+                                let r = &rows[cur as usize];
+                                if filter.loc_match[r.loc as usize] {
+                                    return true;
+                                }
+                                cur = r.parent;
+                            }
+                            false
+                        };
+                        // Matching, under a matching row (whose whole subtree
+                        // is shown), or with a matching caller further up.
+                        let visible = filter.loc_match[row.loc as usize] || under_match() || {
                             let anc = filter.ancestor_matches(p);
                             row.any_chain(p, |_, nk| anc[nk as usize])
                         };

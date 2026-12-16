@@ -10,7 +10,7 @@ use v8_heap_parser::{
 };
 use wasm_bindgen::prelude::*;
 
-use crate::query::{Query, QueryExpr, QueryTarget};
+use crate::query::{check_js_query_depth, Query, QueryExpr, QueryTarget};
 
 fn to_js<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsError> {
     let serializer = serde_wasm_bindgen::Serializer::new()
@@ -332,6 +332,8 @@ impl HeapSnapshot {
         let expr: Option<QueryExpr> = if filter.is_null() || filter.is_undefined() {
             None
         } else {
+            // Bound nesting before serde-wasm-bindgen recurses over it.
+            check_js_query_depth(&filter).map_err(|e| JsError::new(&e))?;
             Some(serde_wasm_bindgen::from_value(filter).map_err(|e| JsError::new(&e.to_string()))?)
         };
         let n = self
@@ -611,6 +613,34 @@ mod tests {
             r#"{"type":"text","value":"(","regex":true,"caseSensitive":false}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn filtered_class_members() {
+        let mut h = load("dom-detached.heapsnapshot");
+        let n = filter(
+            &mut h,
+            r#"{"type":"compare","property":"selfSize","op":">=","value":40,"caseSensitive":false}"#,
+        )
+        .unwrap();
+        let aggs = h.filtered.take().unwrap();
+        let mut seen = 0;
+        for g in aggs.groups() {
+            let page = h
+                .pager
+                .class_members(&h.snap, &aggs, g.key, SortBy::SelfSize, 0, usize::MAX)
+                .unwrap();
+            assert_eq!(page.total, g.count as usize);
+            assert!(page.items.iter().all(|&i| h.snap.self_size(i) >= 40));
+            seen += page.total;
+        }
+        assert_eq!(seen, n);
+        // Groups with no matching member are omitted, so their members too.
+        let foo = h.model().class_key(h.model().find_by_id(39).unwrap());
+        assert!(h
+            .pager
+            .class_members(&h.snap, &aggs, foo, SortBy::SelfSize, 0, 10)
+            .is_none());
     }
 
     #[test]

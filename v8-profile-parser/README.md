@@ -78,9 +78,11 @@ Values are microseconds for CPU profiles and bytes for heap profiles.
   are expanded. Row ids are stable for the life of the model.
 - **Sorting.** `SelfValue` and `Total` sort descending, `Name` ascending
   (case-insensitive); ties are broken by the other value, name, then row id.
-- **Filtering.** A row is visible if its location matches or a descendant (in
-  that view) matches; `matches` is set on every row while a filter is active,
-  and `total` counts visible children. `childCount` ignores the filter.
+- **Filtering.** A row is visible if its location matches, a descendant (in
+  that view) matches, or an ancestor matches (a matching row shows its whole
+  subtree, like the old `entireSubtree` behavior). `matches` is set on every
+  row while a filter is active and is true only for actual matches; `total`
+  counts visible children. `childCount` ignores the filter.
 - **Flame charts.** Chronological (CPU only) merges consecutive samples that
   share a stack prefix (by location); a sample whose whole stack is
   `(garbage collector)` is drawn on top of the previous sample's stack. Left

@@ -130,12 +130,39 @@ enum Compiled {
     Not(Box<Compiled>),
 }
 
+/// Maximum nesting of `and`/`or`/`not` expressions.
+pub const MAX_QUERY_DEPTH: usize = 64;
+
+/// Checks the nesting depth of a JS `QueryExpr` iteratively, before it is
+/// deserialized (deserialization recurses once per level).
+pub fn check_js_query_depth(value: &wasm_bindgen::JsValue) -> Result<(), String> {
+    let mut stack = vec![(value.clone(), 1usize)];
+    while let Some((v, depth)) = stack.pop() {
+        if !v.is_object() {
+            continue;
+        }
+        if depth > MAX_QUERY_DEPTH {
+            return Err(format!("query is nested more than {MAX_QUERY_DEPTH} levels deep"));
+        }
+        let get = |k: &str| js_sys::Reflect::get(&v, &k.into()).unwrap_or(wasm_bindgen::JsValue::UNDEFINED);
+        stack.push((get("expr"), depth + 1));
+        let exprs = get("exprs");
+        if js_sys::Array::is_array(&exprs) {
+            stack.extend(js_sys::Array::from(&exprs).iter().map(|e| (e, depth + 1)));
+        }
+    }
+    Ok(())
+}
+
 /// A compiled, ready-to-evaluate query.
 pub struct Query(Compiled);
 
 impl Query {
+    /// Compiles the query. Fails for expressions nested deeper than
+    /// [`MAX_QUERY_DEPTH`], which keeps compilation and evaluation recursion
+    /// bounded.
     pub fn compile(expr: &QueryExpr) -> Result<Query, String> {
-        compile(expr).map(Query)
+        compile(expr, 1).map(Query)
     }
 
     pub fn matches(&self, target: &dyn QueryTarget) -> bool {
@@ -156,7 +183,11 @@ fn parse_op(op: &str) -> Result<Op, String> {
     })
 }
 
-fn compile(expr: &QueryExpr) -> Result<Compiled, String> {
+fn compile(expr: &QueryExpr, depth: usize) -> Result<Compiled, String> {
+    if depth > MAX_QUERY_DEPTH {
+        return Err(format!("query is nested more than {MAX_QUERY_DEPTH} levels deep"));
+    }
+    let sub = |e: &QueryExpr| compile(e, depth + 1);
     Ok(match expr {
         QueryExpr::Text {
             value,
@@ -200,9 +231,9 @@ fn compile(expr: &QueryExpr) -> Result<Compiled, String> {
                 },
             }
         }
-        QueryExpr::And { exprs } => Compiled::And(exprs.iter().map(compile).collect::<Result<_, _>>()?),
-        QueryExpr::Or { exprs } => Compiled::Or(exprs.iter().map(compile).collect::<Result<_, _>>()?),
-        QueryExpr::Not { expr } => Compiled::Not(Box::new(compile(expr)?)),
+        QueryExpr::And { exprs } => Compiled::And(exprs.iter().map(sub).collect::<Result<_, _>>()?),
+        QueryExpr::Or { exprs } => Compiled::Or(exprs.iter().map(sub).collect::<Result<_, _>>()?),
+        QueryExpr::Not { expr } => Compiled::Not(Box::new(sub(expr)?)),
     })
 }
 
@@ -285,6 +316,20 @@ mod tests {
         assert!(q(r#"{"type":"text","value":"oba","regex":false,"caseSensitive":false}"#).matches(&t));
         assert!(!q(r#"{"type":"text","value":"oba","regex":false,"caseSensitive":true}"#).matches(&t));
         assert!(q(r#"{"type":"text","value":"^Foo","regex":true,"caseSensitive":true}"#).matches(&t));
+    }
+
+    #[test]
+    fn nesting_is_capped() {
+        let nested = |depth: usize| {
+            let leaf = r#"{"type":"text","value":"x","regex":false,"caseSensitive":false}"#;
+            let mut s = leaf.to_string();
+            for _ in 1..depth {
+                s = format!(r#"{{"type":"not","expr":{s}}}"#);
+            }
+            serde_json::from_str::<QueryExpr>(&s).unwrap()
+        };
+        assert!(Query::compile(&nested(MAX_QUERY_DEPTH)).is_ok());
+        assert!(Query::compile(&nested(MAX_QUERY_DEPTH + 1)).is_err());
     }
 
     #[test]

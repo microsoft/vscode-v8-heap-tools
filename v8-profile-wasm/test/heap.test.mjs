@@ -109,6 +109,15 @@ describe('heap snapshot bindings', () => {
     const retainers = s.getRetainers(members.rows[0].index, 0, 10, HeapSortBy.RetainedSize);
     assert.deepEqual(retainers.rows.map(r => [r.name, r.edgeName]), [['Holder', 'el']]);
 
+    // All incoming edges are listed, including the root's (which sets the
+    // distance) and weak ones (sorted last).
+    const window = s.findById(3);
+    const windowRetainers = s.getRetainers(window.index, 0, 10, HeapSortBy.Distance);
+    assert.equal(windowRetainers.total, 3);
+    assert.ok(windowRetainers.rows.some(r => r.index === info.rootIndex && r.edgeType === 5 /* Shortcut */));
+    const weakOnly = s.getRetainers(s.findById(19).index, 0, 10, HeapSortBy.Name);
+    assert.deepEqual(weakOnly.rows.map(r => [r.edgeName, r.edgeType]), [['w', 6 /* Weak */]]);
+
     const graph = s.getRetainerGraph(children.rows[1].index, 10, 100);
     assert.deepEqual(Object.keys(graph[0]).sort(), [
       'distance', 'edgeName', 'edgeType', 'id', 'index', 'name', 'retainedSize', 'retainsIndex', 'selfSize', 'type',
@@ -146,6 +155,9 @@ describe('heap snapshot bindings', () => {
     });
     assert.ok(!s.getClassGroups(0, 1000, 0).rows.some(g => g.name === 'Foo'));
     assert.throws(() => s.setFilter({ type: 'text', value: '(', regex: true, caseSensitive: false }));
+    let deep = { type: 'text', value: 'a', regex: false, caseSensitive: false };
+    for (let i = 0; i < 100_000; i++) deep = { type: 'not', expr: deep };
+    assert.throws(() => s.setFilter(deep));
     // All nodes with a non-zero self size.
     assert.equal(s.setFilter(null).matchCount, 21);
     assert.equal(s.getClassGroups(0, 1000, 0).total, all);

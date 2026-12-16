@@ -140,7 +140,15 @@ fn assert_devtools_parity(snapshot_file: &Path, reference_file: &Path) {
                 "{ctx}"
             );
         }
-        assert_eq!(s.visible_retainers(i).count(), r.retainer_count, "{ctx}");
+        // DevTools' retainingEdgesFilter (which also hides weak edges and the root).
+        let devtools_retainers = s
+            .visible_retainers(i)
+            .filter(|&r| {
+                s.edge_type(s.retainer_edge(r)) != EdgeType::Weak
+                    && s.retainer_node(r) != s.root_index()
+            })
+            .count();
+        assert_eq!(devtools_retainers, r.retainer_count, "{ctx}");
     }
 }
 
@@ -598,4 +606,43 @@ fn deeply_nested_header_is_an_error() {
         .join()
         .unwrap();
     assert_eq!(r, Ok(2));
+}
+
+#[test]
+fn retainers_include_root_and_weak_edges() {
+    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let mut pager = Pager::new();
+    // Window is retained by the root's shortcut edge, which establishes its distance.
+    let window = s.find_by_id(3).unwrap();
+    let page = pager.retainers(&s, window, SortBy::Distance, 0, 10);
+    let retainers: Vec<u32> = page.items.iter().map(|&r| s.node_id(s.retainer_node(r))).collect();
+    assert_eq!(page.total, 3);
+    assert!(retainers.contains(&1), "{retainers:?}");
+    // A node retained only weakly still lists its weak retainer.
+    let weak = s.find_by_id(19).unwrap();
+    let page = pager.retainers(&s, weak, SortBy::RetainedSize, 0, 10);
+    assert_eq!(page.total, 1);
+    assert_eq!(s.edge_type(s.retainer_edge(page.items[0])), EdgeType::Weak);
+
+    // Every node at distance 1 lists the root among its retainers, and weak
+    // retainers sort after strong ones.
+    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    let mut mixed = 0;
+    for i in 0..s.node_count() as u32 {
+        let page = pager.retainers(&s, i, SortBy::RetainedSize, 0, usize::MAX);
+        let nodes: Vec<u32> = page.items.iter().map(|&r| s.retainer_node(r)).collect();
+        if s.distance(i) == 1 {
+            assert!(nodes.contains(&s.root_index()), "node {i}");
+        }
+        let weak: Vec<bool> = page
+            .items
+            .iter()
+            .map(|&r| s.edge_type(s.retainer_edge(r)) == EdgeType::Weak)
+            .collect();
+        assert!(weak.windows(2).all(|w| w[0] <= w[1]), "node {i}");
+        if weak.first() == Some(&false) && weak.last() == Some(&true) {
+            mixed += 1;
+        }
+    }
+    assert!(mixed > 0);
 }

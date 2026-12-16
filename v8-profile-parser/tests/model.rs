@@ -378,33 +378,48 @@ fn bottom_up_children_are_bounded_by_parent() {
 fn filter_shows_matches_and_their_ancestors() {
     let bytes = fixture("issue173-recursion.cpuprofile").unwrap();
     let mut m = CallTreeModel::from_cpu_profile(&bytes).unwrap();
-    let fac = loc_by_name(&m, "fac")[0];
-    let mask: Vec<bool> = (0..m.locations().len() as u32).map(|l| l == fac).collect();
-    assert_eq!(m.set_filter(Some(mask)).unwrap(), 1);
     assert!(m.set_filter(Some(vec![true])).is_err());
+    for name in ["fac", "doStuff"] {
+        let target = loc_by_name(&m, name)[0];
+        let mask: Vec<bool> = (0..m.locations().len() as u32)
+            .map(|l| l == target)
+            .collect();
+        assert_eq!(m.set_filter(Some(mask)).unwrap(), 1);
 
-    for view in [TreeView::TopDown, TreeView::BottomUp] {
-        let mut stack = vec![None];
-        let mut saw_match = false;
-        while let Some(parent) = stack.pop() {
-            let kids = all_children(&mut m, view, parent, SortBy::Total);
-            assert_eq!(kids.total as usize, kids.rows.len());
-            for k in &kids.rows {
-                let matches = k.matches.unwrap();
-                assert_eq!(matches, k.location_id == fac);
-                saw_match |= matches;
-                if !matches {
-                    // must have a visible (matching) descendant
-                    assert!(
-                        all_children(&mut m, view, Some(k.id), SortBy::Total).total > 0,
-                        "{view:?} row {k:?}"
-                    );
+        for view in [TreeView::TopDown, TreeView::BottomUp] {
+            // (parent, whether the parent or one of its ancestors matches)
+            let mut stack = vec![(None, false)];
+            let (mut saw_match, mut saw_unmatched_under_match) = (false, false);
+            while let Some((parent, under_match)) = stack.pop() {
+                let kids = all_children(&mut m, view, parent, SortBy::Total);
+                assert_eq!(kids.total as usize, kids.rows.len());
+                for k in &kids.rows {
+                    let matches = k.matches.unwrap();
+                    assert_eq!(matches, k.location_id == target);
+                    saw_match |= matches;
+                    saw_unmatched_under_match |= under_match && !matches;
+                    let grandkids = all_children(&mut m, view, Some(k.id), SortBy::Total).total;
+                    if matches || under_match {
+                        // a matching row shows its whole subtree
+                        assert_eq!(grandkids, k.child_count, "{name} {view:?} row {k:?}");
+                    } else {
+                        // otherwise the row is only shown for a matching descendant
+                        assert!(grandkids > 0, "{name} {view:?} row {k:?}");
+                    }
+                    stack.push((Some(k.id), under_match || matches));
                 }
-                stack.push(Some(k.id));
+            }
+            assert!(saw_match);
+            if (name, view) == ("doStuff", TreeView::TopDown)
+                || (name, view) == ("fac", TreeView::BottomUp)
+            {
+                assert!(saw_unmatched_under_match, "{name} {view:?}");
             }
         }
-        assert!(saw_match);
     }
+    let fac = loc_by_name(&m, "fac")[0];
+    let mask: Vec<bool> = (0..m.locations().len() as u32).map(|l| l == fac).collect();
+    m.set_filter(Some(mask)).unwrap();
 
     // paging is consistent with the full list
     let full = all_children(&mut m, TreeView::BottomUp, None, SortBy::Name);

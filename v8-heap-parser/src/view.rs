@@ -4,7 +4,11 @@
 
 use std::{borrow::Cow, cmp::Ordering, collections::VecDeque};
 
-use crate::{classes::Aggregates, snapshot::HeapSnapshot, strings::js_cmp};
+use crate::{
+    classes::Aggregates,
+    snapshot::{EdgeType, HeapSnapshot},
+    strings::js_cmp,
+};
 
 /// Sort orders, mirroring the protocol's `HeapSortBy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -281,7 +285,7 @@ impl Pager {
         )
     }
 
-    /// Visible retainers of `node`, as retainer slots.
+    /// All retainers of `node` (as retainer slots); weak edges sort last.
     pub fn retainers(
         &mut self,
         s: &HeapSnapshot,
@@ -290,21 +294,26 @@ impl Pager {
         offset: usize,
         limit: usize,
     ) -> Page<u32> {
+        let is_weak = |slot: u32| s.edge_type(s.retainer_edge(slot)) == EdgeType::Weak;
         page_of(
             &mut self.cache,
             ListKind::Retainers(node),
             sort,
             || s.visible_retainers(node).collect(),
             |&a, &b| {
-                cmp_edges(
-                    s,
-                    sort,
-                    s.retainer_edge(a),
-                    s.retainer_edge(b),
-                    s.retainer_node(a),
-                    s.retainer_node(b),
-                )
-                .then(a.cmp(&b))
+                is_weak(a)
+                    .cmp(&is_weak(b))
+                    .then_with(|| {
+                        cmp_edges(
+                            s,
+                            sort,
+                            s.retainer_edge(a),
+                            s.retainer_edge(b),
+                            s.retainer_node(a),
+                            s.retainer_node(b),
+                        )
+                    })
+                    .then(a.cmp(&b))
             },
             offset,
             limit,

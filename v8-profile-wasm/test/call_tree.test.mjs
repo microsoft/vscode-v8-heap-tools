@@ -293,3 +293,31 @@ describe('deep profiles', () => {
     for (const depth of [5000, 20000]) exercise(CallTreeModel.fromCpuProfile(cpuChain(depth)), depth);
   });
 });
+describe('filtering', () => {
+  it('shows the whole subtree of a matching row', () => {
+    const model = CallTreeModel.fromCpuProfile(fixture('issue173-recursion.cpuprofile'));
+    model.setFilter({ type: 'compare', property: 'function', op: '=', value: 'doStuff', caseSensitive: true });
+    // find the doStuff row in the top-down view
+    const queue = [-1];
+    let row;
+    while (!row && queue.length) {
+      const { rows } = model.getChildren(TreeView.TopDown, queue.shift(), SortBy.Total, 0, 1000);
+      row = rows.find(r => r.matches);
+      queue.push(...rows.map(r => r.id));
+    }
+    assert.ok(row && row.childCount > 0);
+    const kids = model.getChildren(TreeView.TopDown, row.id, SortBy.Total, 0, 1000);
+    assert.equal(kids.total, row.childCount);
+    assert.ok(kids.rows.every(r => r.matches === false));
+    model.free();
+  });
+
+  it('rejects deeply nested queries', () => {
+    const model = CallTreeModel.fromCpuProfile(fixture('small.cpuprofile'));
+    let q = { type: 'text', value: 'x', regex: false, caseSensitive: false };
+    for (let i = 0; i < 10000; i++) q = { type: 'not', expr: q };
+    assert.throws(() => model.setFilter(q), /nested more than 64/);
+    assert.equal(model.setFilter({ type: 'not', expr: { type: 'text', value: 'x', regex: false, caseSensitive: false } }).matchCount > 0, true);
+    model.free();
+  });
+});
