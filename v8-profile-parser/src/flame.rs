@@ -82,18 +82,16 @@ pub struct FlameBoxDetails {
     pub stack: Vec<StackFrameInfo>,
 }
 
-/// One precomputed box. `parent` and the `child_start..child_end` range are
-/// box indices (within a depth while building, global once finished).
+/// One precomputed box (32 bytes). Its depth is implied by the level that
+/// stores it. Boxes at one depth don't overlap and are sorted by x, and each
+/// box lies within its parent, so parents and children are found by binary
+/// search instead of being stored.
 #[derive(Debug, Clone, Copy)]
 struct FlameBox {
     x1: f64,
     x2: f64,
     self_value: f64,
     loc: u32,
-    parent: u32,
-    child_start: u32,
-    child_end: u32,
-    depth: u16,
 }
 
 #[derive(Debug, Default)]
@@ -102,86 +100,53 @@ struct Builder {
 }
 
 impl Builder {
-    /// Appends a box at `depth` (boxes must be pushed in x order per depth)
-    /// and returns its index within the depth.
-    fn push(
-        &mut self,
-        depth: usize,
-        x1: f64,
-        x2: f64,
-        loc: u32,
-        self_value: f64,
-        parent: u32,
-    ) -> u32 {
+    /// Appends a box at `depth` (boxes must be pushed in x order per depth,
+    /// inside their parent's range) and returns its index within the depth.
+    fn push(&mut self, depth: usize, x1: f64, x2: f64, loc: u32, self_value: f64) -> u32 {
         if self.levels.len() <= depth {
             self.levels.resize_with(depth + 1, Vec::new);
         }
         let level = &mut self.levels[depth];
-        let local = level.len() as u32;
         level.push(FlameBox {
             x1,
             x2,
             self_value,
             loc,
-            parent,
-            child_start: 0,
-            child_end: 0,
-            depth: depth as u16,
         });
-        if parent != NONE {
-            let up = &mut self.levels[depth - 1][parent as usize];
-            if up.child_end == 0 {
-                up.child_start = local;
-            }
-            up.child_end = local + 1;
-        }
-        local
+        level.len() as u32 - 1
     }
 
     fn get(&mut self, depth: usize, local: u32) -> &mut FlameBox {
         &mut self.levels[depth][local as usize]
     }
 
-    fn finish(self, total: f64) -> FlameGraph {
+    fn finish(mut self, total: f64) -> FlameGraph {
         let mut depth_start = Vec::with_capacity(self.levels.len() + 1);
         let mut offset = 0u32;
-        for level in &self.levels {
+        for level in &mut self.levels {
+            level.shrink_to_fit();
             depth_start.push(offset);
             offset += level.len() as u32;
         }
         depth_start.push(offset);
-        let mut boxes = Vec::with_capacity(offset as usize);
-        for (d, level) in self.levels.into_iter().enumerate() {
-            let next = depth_start.get(d + 1).copied().unwrap_or(offset);
-            let prev = if d > 0 { depth_start[d - 1] } else { 0 };
-            boxes.extend(level.into_iter().map(|mut b| {
-                if b.parent != NONE {
-                    b.parent += prev;
-                }
-                b.child_end = next + b.child_end.max(b.child_start);
-                b.child_start += next;
-                b
-            }));
-        }
         FlameGraph {
-            max_depth: depth_start.len().saturating_sub(2) as u32,
-            boxes,
+            max_depth: self.levels.len().saturating_sub(1) as u32,
+            levels: self.levels,
             depth_start,
             total,
         }
     }
 }
 
-/// Precomputed boxes for one flame mode, sorted by (depth, x1).
+/// Precomputed boxes for one flame mode. The box id of `levels[d][i]` is
+/// `depth_start[d] + i`, so ids are ordered by (depth, x1).
 #[derive(Debug, Default)]
 pub(crate) struct FlameGraph {
-    boxes: Vec<FlameBox>,
-    /// Box index range of each depth: `depth_start[d]..depth_start[d + 1]`.
+    levels: Vec<Vec<FlameBox>>,
     depth_start: Vec<u32>,
     max_depth: u32,
     total: f64,
 }
-
 impl FlameGraph {
     /// Chronological flame: consecutive samples sharing a stack prefix are
     /// merged. A sample that is only `(garbage collector)` is drawn on top of
@@ -242,9 +207,8 @@ impl FlameGraph {
                 // GC has no stack of its own: draw it on top of the previous frame.
                 if !prev_was_gc {
                     let d = open.len();
-                    let parent = open[d - 1].0;
                     let loc = p.location[tail[0] as usize];
-                    open.push((b.push(d, x, x + dur, loc, 0.0, parent), loc, tail[0]));
+                    open.push((b.push(d, x, x + dur, loc, 0.0), loc, tail[0]));
                 }
                 prev_was_gc = true;
             } else {
@@ -266,9 +230,8 @@ impl FlameGraph {
                     if d > u16::MAX as usize {
                         break;
                     }
-                    let parent = if d == 0 { NONE } else { open[d - 1].0 };
                     let loc = p.location[n as usize];
-                    open.push((b.push(d, x, x + dur, loc, 0.0, parent), loc, n));
+                    open.push((b.push(d, x, x + dur, loc, 0.0), loc, n));
                 }
             }
             if let Some(&(leaf_box, _, _)) = open.last() {
@@ -293,22 +256,22 @@ impl FlameGraph {
         let mut roots = t.roots.clone();
         roots.sort_by(by_total);
         let mut b = Builder::default();
-        let mut stack: Vec<(u32, f64, usize, u32)> = Vec::new();
+        let mut stack: Vec<(u32, f64, usize)> = Vec::new();
         let mut x = 0.0;
         for &r in &roots {
-            stack.push((r, x, 0, NONE));
+            stack.push((r, x, 0));
             x += t.total_value[r as usize].max(0.0);
         }
         let total = x;
         stack.reverse();
         let mut children: Vec<u32> = Vec::new();
-        while let Some((r, x, depth, parent)) = stack.pop() {
+        while let Some((r, x, depth)) = stack.pop() {
             let ri = r as usize;
             let tot = t.total_value[ri];
             if tot <= 0.0 || depth > u16::MAX as usize {
                 continue;
             }
-            let local = b.push(depth, x, x + tot, t.loc[ri], t.self_value[ri], parent);
+            b.push(depth, x, x + tot, t.loc[ri], t.self_value[ri]);
             children.clear();
             children.extend(t.children(r));
             children.sort_by(by_total);
@@ -322,7 +285,7 @@ impl FlameGraph {
                     cursor += self_value;
                     added_self = true;
                 }
-                stack.push((c, cursor, depth + 1, local));
+                stack.push((c, cursor, depth + 1));
                 cursor += ct.max(0.0);
             }
             stack[first..].reverse();
@@ -330,78 +293,135 @@ impl FlameGraph {
         b.finish(total)
     }
 
+    fn len(&self) -> u32 {
+        *self.depth_start.last().unwrap_or(&0)
+    }
+
+    /// (depth, index within depth) of a box id.
+    fn locate(&self, box_id: u32) -> Option<(usize, usize)> {
+        if box_id >= self.len() {
+            return None;
+        }
+        let d = self.depth_start.partition_point(|&s| s <= box_id) - 1;
+        Some((d, (box_id - self.depth_start[d]) as usize))
+    }
+
+    /// Index range of `b`'s children within depth `d + 1`.
+    fn children(&self, d: usize, b: &FlameBox) -> (usize, usize) {
+        let Some(next) = self.levels.get(d + 1) else {
+            return (0, 0);
+        };
+        (
+            next.partition_point(|c| c.x1 < b.x1),
+            next.partition_point(|c| c.x1 < b.x2),
+        )
+    }
+
     /// Ids of the boxes overlapping `[start, end)` that are at least
     /// `min_width` wide, sorted by (depth, x1).
     pub fn query_ids(&self, start: f64, end: f64, min_width: f64) -> Vec<u32> {
         let mut out = Vec::new();
-        if self.boxes.is_empty() || end <= start {
+        if self.levels.is_empty() || end <= start {
             return out;
         }
-        let mut level: Vec<u32> = Vec::new();
+        let mut level: Vec<usize> = Vec::new();
         self.scan(
-            self.depth_start[0],
-            self.depth_start[1],
+            0,
+            0,
+            self.levels[0].len(),
             start,
             end,
             min_width,
             &mut level,
         );
         let mut next = Vec::new();
+        let mut d = 0;
         while !level.is_empty() {
             next.clear();
-            for &b in &level {
-                let b = &self.boxes[b as usize];
-                self.scan(b.child_start, b.child_end, start, end, min_width, &mut next);
+            if d + 1 < self.levels.len() {
+                for &i in &level {
+                    let (lo, hi) = self.children(d, &self.levels[d][i]);
+                    self.scan(d + 1, lo, hi, start, end, min_width, &mut next);
+                }
             }
-            out.extend_from_slice(&level);
+            out.extend(level.iter().map(|&i| self.depth_start[d] + i as u32));
             std::mem::swap(&mut level, &mut next);
+            d += 1;
         }
         out
     }
 
-    /// Pushes boxes from the x-sorted range `lo..hi` that overlap the range and
-    /// are wide enough.
-    fn scan(&self, lo: u32, hi: u32, start: f64, end: f64, min_width: f64, out: &mut Vec<u32>) {
-        let range = &self.boxes[lo as usize..hi as usize];
+    /// Pushes boxes from `levels[d][lo..hi]` that overlap the range and are
+    /// wide enough.
+    #[allow(clippy::too_many_arguments)]
+    fn scan(
+        &self,
+        d: usize,
+        lo: usize,
+        hi: usize,
+        start: f64,
+        end: f64,
+        min_width: f64,
+        out: &mut Vec<usize>,
+    ) {
+        let range = &self.levels[d][lo..hi];
         let first = range.partition_point(|b| b.x2 <= start);
         for (i, b) in range.iter().enumerate().skip(first) {
             if b.x1 >= end {
                 break;
             }
             if b.x2 - b.x1 >= min_width {
-                out.push(lo + i as u32);
+                out.push(lo + i);
             }
         }
     }
 
     pub fn query(&self, q: &FlameQuery, loc_match: Option<&[bool]>) -> FlameBoxes {
         let ids = self.query_ids(q.start, q.end, q.min_width.max(0.0));
-        let boxes = || ids.iter().map(|&i| &self.boxes[i as usize]);
         let mut out = FlameBoxes {
-            x1: boxes().map(|b| b.x1).collect(),
-            x2: boxes().map(|b| b.x2).collect(),
-            depth: boxes().map(|b| b.depth).collect(),
-            location_id: boxes().map(|b| b.loc).collect(),
-            matches: loc_match.map(|m| boxes().map(|b| m[b.loc as usize] as u8).collect()),
+            x1: Vec::with_capacity(ids.len()),
+            x2: Vec::with_capacity(ids.len()),
+            depth: Vec::with_capacity(ids.len()),
+            location_id: Vec::with_capacity(ids.len()),
+            matches: loc_match.map(|_| Vec::with_capacity(ids.len())),
             box_id: Vec::new(),
             max_depth: self.max_depth,
             total: self.total,
         };
+        // ids are sorted by depth: walk the levels alongside.
+        let mut d = 0;
+        for &id in &ids {
+            while id >= self.depth_start[d + 1] {
+                d += 1;
+            }
+            let b = &self.levels[d][(id - self.depth_start[d]) as usize];
+            out.x1.push(b.x1);
+            out.x2.push(b.x2);
+            out.depth.push(d as u16);
+            out.location_id.push(b.loc);
+            if let (Some(m), Some(mask)) = (out.matches.as_mut(), loc_match) {
+                m.push(mask[b.loc as usize] as u8);
+            }
+        }
         out.box_id = ids;
         out
     }
 
     pub fn details(&self, box_id: u32) -> Option<FlameBoxDetails> {
-        let b = self.boxes.get(box_id as usize)?;
-        let mut stack = Vec::new();
-        let mut cur = box_id;
-        while cur != NONE {
-            let c = &self.boxes[cur as usize];
+        let (depth, index) = self.locate(box_id)?;
+        let b = self.levels[depth][index];
+        let mut stack = vec![StackFrameInfo {
+            location_id: b.loc,
+            box_id,
+        }];
+        for d in (0..depth).rev() {
+            // the parent is the last box at depth d starting at or before b
+            let level = &self.levels[d];
+            let i = level.partition_point(|p| p.x1 <= b.x1).saturating_sub(1);
             stack.push(StackFrameInfo {
-                location_id: c.loc,
-                box_id: cur,
+                location_id: level[i].loc,
+                box_id: self.depth_start[d] + i as u32,
             });
-            cur = c.parent;
         }
         stack.reverse();
         Some(FlameBoxDetails {
@@ -409,7 +429,7 @@ impl FlameGraph {
             location_id: b.loc,
             x1: b.x1,
             x2: b.x2,
-            depth: b.depth as u32,
+            depth: depth as u32,
             self_value: b.self_value,
             total_value: b.x2 - b.x1,
             stack,

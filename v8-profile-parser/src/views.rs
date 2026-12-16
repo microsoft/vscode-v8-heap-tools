@@ -72,33 +72,46 @@ pub struct ChildrenResult {
     pub total: u32,
 }
 
-/// Merged top-down tree, numbered in preorder (`end` = exclusive subtree end).
-/// Built in O(nodes) on first use. Also the basis of the left-heavy flame.
+/// Merged top-down tree. Rows are numbered in creation order, which follows
+/// the node preorder, so a row's parent always has a smaller id. Children are
+/// linked lists (`first_child` / `next_sibling`) in creation order. Built in
+/// O(nodes); also the basis of the left-heavy flame.
 #[derive(Debug)]
 pub(crate) struct TopDownTree {
     pub loc: Vec<u32>,
     pub parent: Vec<u32>,
-    pub end: Vec<u32>,
     pub self_value: Vec<f64>,
     pub total_value: Vec<f64>,
     pub child_count: Vec<u32>,
+    first_child: Vec<u32>,
+    next_sibling: Vec<u32>,
     pub roots: Vec<u32>,
 }
 
+/// Rows with more children than this get their children indexed in a hash
+/// map instead of being searched linearly.
+const LINEAR_CHILD_SEARCH: u32 = 16;
+
 impl TopDownTree {
-    /// One pass over the nodes in preorder maps each node to the merged row
-    /// (parent row, location); a second pass renumbers rows in preorder.
+    /// One pass over the nodes in preorder maps each node to its merged row:
+    /// the child of its parent's row with the same location.
     pub fn build(p: &Profile) -> TopDownTree {
         let n = p.node_count();
+        // At most one row per node; the vectors are shrunk (in place) at the end.
+        let mut t = TopDownTree {
+            loc: Vec::with_capacity(n),
+            parent: Vec::with_capacity(n),
+            self_value: Vec::with_capacity(n),
+            total_value: Vec::with_capacity(n),
+            child_count: Vec::with_capacity(n),
+            first_child: Vec::with_capacity(n),
+            next_sibling: Vec::with_capacity(n),
+            roots: Vec::new(),
+        };
+        let mut last_child: Vec<u32> = Vec::with_capacity(n);
         let mut row_of_node = vec![NONE; n];
-        let mut key_to_row: FxHashMap<(u32, u32), u32> =
-            FxHashMap::with_capacity_and_hasher(n, Default::default());
-        let (mut loc, mut parent, mut self_value, mut total_value) = (
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-            Vec::with_capacity(n),
-        );
+        // (parent row or NONE, location) -> row, for roots and wide rows only.
+        let mut indexed: FxHashMap<(u32, u32), u32> = FxHashMap::default();
         for i in 0..n {
             if p.is_virtual[i] {
                 continue;
@@ -110,89 +123,82 @@ impl TopDownTree {
                 row_of_node[par as usize]
             };
             let l = p.location[i];
-            let row = *key_to_row.entry((parent_row, l)).or_insert_with(|| {
-                loc.push(l);
-                parent.push(parent_row);
-                self_value.push(0.0);
-                total_value.push(0.0);
-                loc.len() as u32 - 1
-            });
+            let wide =
+                parent_row == NONE || t.child_count[parent_row as usize] > LINEAR_CHILD_SEARCH;
+            let existing = if wide {
+                indexed.get(&(parent_row, l)).copied()
+            } else {
+                let mut c = t.first_child[parent_row as usize];
+                while c != NONE && t.loc[c as usize] != l {
+                    c = t.next_sibling[c as usize];
+                }
+                (c != NONE).then_some(c)
+            };
+            let row = match existing {
+                Some(r) => r,
+                None => {
+                    let r = t.loc.len() as u32;
+                    t.loc.push(l);
+                    t.parent.push(parent_row);
+                    t.self_value.push(0.0);
+                    t.total_value.push(0.0);
+                    t.child_count.push(0);
+                    t.first_child.push(NONE);
+                    t.next_sibling.push(NONE);
+                    last_child.push(NONE);
+                    if parent_row == NONE {
+                        t.roots.push(r);
+                        indexed.insert((NONE, l), r);
+                    } else {
+                        let pr = parent_row as usize;
+                        match last_child[pr] {
+                            NONE => t.first_child[pr] = r,
+                            last => t.next_sibling[last as usize] = r,
+                        }
+                        last_child[pr] = r;
+                        t.child_count[pr] += 1;
+                        if wide {
+                            indexed.insert((parent_row, l), r);
+                        } else if t.child_count[pr] > LINEAR_CHILD_SEARCH {
+                            // Became wide: index all of its children.
+                            let mut c = t.first_child[pr];
+                            while c != NONE {
+                                indexed.insert((parent_row, t.loc[c as usize]), c);
+                                c = t.next_sibling[c as usize];
+                            }
+                        }
+                    }
+                    r
+                }
+            };
             // Nodes merged into a row share the same location path from the
             // root, so their subtrees are disjoint and totals simply add up.
-            self_value[row as usize] += p.self_value[i];
-            total_value[row as usize] += p.total_value[i];
+            t.self_value[row as usize] += p.self_value[i];
+            t.total_value[row as usize] += p.total_value[i];
             row_of_node[i] = row;
         }
-        drop(key_to_row);
-
-        // Children in CSR form (creation order), then a DFS renumbering.
-        let rows = loc.len();
-        let mut offsets = vec![0u32; rows + 1];
-        for &par in &parent {
-            if par != NONE {
-                offsets[par as usize + 1] += 1;
-            }
-        }
-        for i in 0..rows {
-            offsets[i + 1] += offsets[i];
-        }
-        let mut fill = offsets.clone();
-        let mut kids = vec![0u32; offsets[rows] as usize];
-        let mut tmp_roots = Vec::new();
-        for (r, &par) in parent.iter().enumerate() {
-            if par == NONE {
-                tmp_roots.push(r as u32);
-            } else {
-                kids[fill[par as usize] as usize] = r as u32;
-                fill[par as usize] += 1;
-            }
-        }
-        let mut t = TopDownTree {
-            loc: Vec::with_capacity(rows),
-            parent: Vec::with_capacity(rows),
-            end: Vec::new(),
-            self_value: Vec::with_capacity(rows),
-            total_value: Vec::with_capacity(rows),
-            child_count: Vec::with_capacity(rows),
-            roots: Vec::new(),
-        };
-        let mut stack: Vec<(u32, u32)> = tmp_roots.iter().rev().map(|&r| (r, NONE)).collect();
-        while let Some((r, new_parent)) = stack.pop() {
-            let id = t.loc.len() as u32;
-            let ri = r as usize;
-            if new_parent == NONE {
-                t.roots.push(id);
-            }
-            t.loc.push(loc[ri]);
-            t.parent.push(new_parent);
-            t.self_value.push(self_value[ri]);
-            t.total_value.push(total_value[ri]);
-            let children = &kids[offsets[ri] as usize..offsets[ri + 1] as usize];
-            t.child_count.push(children.len() as u32);
-            stack.extend(children.iter().rev().map(|&c| (c, id)));
-        }
-        t.end = (1..=rows as u32).collect();
-        for i in (0..rows).rev() {
-            let par = t.parent[i];
-            if par != NONE {
-                t.end[par as usize] = t.end[par as usize].max(t.end[i]);
-            }
-        }
+        drop((row_of_node, last_child, indexed));
+        t.loc.shrink_to_fit();
+        t.parent.shrink_to_fit();
+        t.self_value.shrink_to_fit();
+        t.total_value.shrink_to_fit();
+        t.child_count.shrink_to_fit();
+        t.first_child.shrink_to_fit();
+        t.next_sibling.shrink_to_fit();
         t
     }
+
     pub fn children(&self, r: u32) -> impl Iterator<Item = u32> + '_ {
-        let end = self.end[r as usize];
-        let mut c = r + 1;
+        let mut c = self.first_child[r as usize];
         std::iter::from_fn(move || {
-            (c < end).then(|| {
+            (c != NONE).then(|| {
                 let x = c;
-                c = self.end[c as usize];
+                c = self.next_sibling[c as usize];
                 x
             })
         })
     }
 }
-
 #[derive(Debug)]
 struct BottomUpRow {
     loc: u32,

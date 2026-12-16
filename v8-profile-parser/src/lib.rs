@@ -11,6 +11,7 @@
 //! Filtering is query-agnostic here: callers evaluate their query once per
 //! location and pass the resulting mask to [`CallTreeModel::set_filter`].
 
+mod cpu_stream;
 mod flame;
 mod fxhash;
 mod json;
@@ -68,6 +69,47 @@ pub struct CallTreeInfo {
     pub sample_count: usize,
 }
 
+/// Incremental `.cpuprofile` parser: feed the file in chunks of any size
+/// with [`write`](Self::write), then call [`finish`](Self::finish). Only the
+/// item being parsed is buffered, so the file never needs to be in memory
+/// at once.
+#[derive(Debug, Default)]
+pub struct CpuProfileParser(cpu_stream::CpuProfileStream);
+
+impl CpuProfileParser {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        self.0.write(chunk)
+    }
+
+    pub fn finish(self) -> Result<CallTreeModel, Error> {
+        Profile::from_raw_cpu_profile(self.0.finish()?).map(CallTreeModel::new)
+    }
+}
+
+/// Incremental `.heapprofile` parser with the same interface as
+/// [`CpuProfileParser`]. Sampling heap profiles are small, so this one
+/// buffers the chunks and parses them in [`finish`](Self::finish).
+#[derive(Debug, Default)]
+pub struct HeapProfileParser(Vec<u8>);
+
+impl HeapProfileParser {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), Error> {
+        self.0.extend_from_slice(chunk);
+        Ok(())
+    }
+
+    pub fn finish(self) -> Result<CallTreeModel, Error> {
+        CallTreeModel::from_heap_profile(&self.0)
+    }
+}
 /// A parsed profile plus lazily built views and indices.
 #[derive(Debug)]
 pub struct CallTreeModel {

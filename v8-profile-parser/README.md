@@ -25,6 +25,7 @@ let boxes = model.flame(&FlameQuery {
 | Method | Protocol |
 | --- | --- |
 | `from_cpu_profile(&[u8])`, `from_heap_profile(&[u8])` | `fromCpuProfile` / `fromHeapProfile` |
+| `CpuProfileParser`/`HeapProfileParser`: `new()`, `write(chunk)`, `finish()` | same names in wasm (see Large profiles) |
 | `info()`, `locations()` | `getInfo` (`ICallTreeInfo`, `ILocationTable`) |
 | `set_filter(Option<Vec<bool>>)` | `setFilter`: takes one match flag per location; the wasm crate evaluates the `QueryExpr` |
 | `children(view, parent, sort, offset, limit)` | `getChildren` (`None` = roots) |
@@ -108,6 +109,29 @@ Values are microseconds for CPU profiles and bytes for heap profiles.
   not returned: `IAnnotationRow` has no line field, so they would need
   synthetic locations.
 
+## Large profiles
+
+`CpuProfileParser` parses a `.cpuprofile` incrementally: feed it chunks of any
+size, then call `finish`. It walks the top-level object with a resumable state
+machine and only buffers the item being parsed (a node object, a number, or a
+top-level value such as `$vscode`), so the file never has to be in memory at
+once. Call frames are interned as nodes arrive, and nodes are stored as
+compact fixed-size records. `from_cpu_profile` parses a whole buffer in a
+single serde pass instead, which is faster but needs the bytes in memory.
+`HeapProfileParser` has the same interface but buffers the chunks (sampling
+heap profiles are small).
+
+Measured in wasm (Node, `v8-profile-wasm/test/load-bench.mjs`) for
+`fixtures/huge.cpuprofile` (462 MB, 1.9M nodes; generate it with
+`node fixtures/generate.mjs huge-cpu`):
+
+| | load | peak wasm memory | process RSS |
+| --- | --- | --- | --- |
+| `fromCpuProfile` (bytes read in JS, copied into wasm) | 2.5 s | 688 MB | 1.24 GB |
+| `CpuProfileParser`, 4 MB chunks | 2.9 s | 226 MB | 0.46 GB |
+
+The first chronological flame query adds about 170 MB for this profile
+(4.7M boxes of 32 bytes each).
 ## Benchmark
 
 ```sh

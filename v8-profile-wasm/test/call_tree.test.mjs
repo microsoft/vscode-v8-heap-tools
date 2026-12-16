@@ -21,6 +21,8 @@ const SortBy = { Self: 0, Total: 1, Name: 2 };
 const FlameMode = { Chronological: 0, LeftHeavy: 1 };
 
 let CallTreeModel;
+let CpuProfileParser;
+let HeapProfileParser;
 
 before(async () => {
   if (!process.env.SKIP_BUILD) {
@@ -28,7 +30,7 @@ before(async () => {
   }
   const mod = await import(pathToFileURL(join(pkg, 'v8_profile_wasm.js')).href);
   mod.initSync({ module: readFileSync(join(pkg, 'v8_profile_wasm_bg.wasm')) });
-  CallTreeModel = mod.CallTreeModel;
+  ({ CallTreeModel, CpuProfileParser, HeapProfileParser } = mod);
 });
 
 const isPlainObject = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
@@ -319,5 +321,33 @@ describe('filtering', () => {
     assert.throws(() => model.setFilter(q), /nested more than 64/);
     assert.equal(model.setFilter({ type: 'not', expr: { type: 'text', value: 'x', regex: false, caseSensitive: false } }).matchCount > 0, true);
     model.free();
+  });
+});
+describe('streaming parsers', () => {
+  const chunked = (Parser, bytes, size) => {
+    const p = new Parser();
+    for (let i = 0; i < bytes.length; i += size) p.write(bytes.subarray(i, i + size));
+    return p.finish();
+  };
+  const summary = m => {
+    const info = m.getInfo();
+    return JSON.stringify([info.total, info.nodeCount, info.locations.functionName, m.getChildren(TreeView.BottomUp, -1, SortBy.Total, 0, 20)]);
+  };
+
+  it('CpuProfileParser matches fromCpuProfile', () => {
+    const bytes = fixture('issue173-recursion.cpuprofile');
+    const expected = summary(CallTreeModel.fromCpuProfile(bytes));
+    for (const size of [1, 13, 65536]) assert.equal(summary(chunked(CpuProfileParser, bytes, size)), expected);
+  });
+
+  it('HeapProfileParser matches fromHeapProfile', () => {
+    const bytes = fixture('small.heapprofile');
+    assert.equal(summary(chunked(HeapProfileParser, bytes, 1000)), summary(CallTreeModel.fromHeapProfile(bytes)));
+  });
+
+  it('reports truncated input', () => {
+    const p = new CpuProfileParser();
+    p.write(new TextEncoder().encode('{"nodes":[{"id":1'));
+    assert.throws(() => p.finish(), /unexpected end/);
   });
 });

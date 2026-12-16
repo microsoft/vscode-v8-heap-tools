@@ -75,191 +75,6 @@ fn string_or_number<'de: 'a, 'a, D: Deserializer<'de>>(d: D) -> Result<Cow<'a, s
     d.deserialize_any(V)
 }
 
-/// `Profiler.PositionTickInfo`. `line` is 1-based.
-#[derive(Deserialize, Debug)]
-struct RawPositionTick {
-    #[serde(default)]
-    ticks: f64,
-}
-
-/// `Profiler.ProfileNode`s, stored column-wise. Deserialized with seeds so
-/// that `children` and `positionTicks` don't allocate per node.
-#[derive(Debug, Default)]
-pub(crate) struct RawNodes<'a> {
-    pub id: Vec<i64>,
-    pub call_frame: Vec<RawCallFrame<'a>>,
-    pub hit_count: Vec<f64>,
-    /// `children[children_offsets[i]..children_offsets[i + 1]]` are node i's children ids.
-    pub children_offsets: Vec<u32>,
-    pub children: Vec<i64>,
-    pub parent: Vec<Option<i64>>,
-    /// Sum of `positionTicks[].ticks`.
-    pub ticks: Vec<f64>,
-    /// Index into `$vscode.locations`, added by js-debug.
-    pub location_id: Vec<Option<i64>>,
-}
-
-impl RawNodes<'_> {
-    pub fn len(&self) -> usize {
-        self.id.len()
-    }
-
-    pub fn children_of(&self, i: usize) -> &[i64] {
-        &self.children[self.children_offsets[i] as usize..self.children_offsets[i + 1] as usize]
-    }
-}
-
-impl<'de: 'a, 'a> Deserialize<'de> for RawNodes<'a> {
-    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V<'a>(std::marker::PhantomData<&'a ()>);
-        impl<'de: 'a, 'a> de::Visitor<'de> for V<'a> {
-            type Value = RawNodes<'a>;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("an array of profile nodes")
-            }
-            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-                let mut out = RawNodes {
-                    children_offsets: vec![0],
-                    ..Default::default()
-                };
-                while seq.next_element_seed(NodeSeed(&mut out))?.is_some() {}
-                Ok(out)
-            }
-        }
-        d.deserialize_seq(V(std::marker::PhantomData))
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(field_identifier, rename_all = "camelCase")]
-enum NodeField {
-    Id,
-    CallFrame,
-    HitCount,
-    Children,
-    Parent,
-    PositionTicks,
-    LocationId,
-    #[serde(other)]
-    Other,
-}
-
-struct NodeSeed<'x, 'a>(&'x mut RawNodes<'a>);
-
-impl<'de: 'a, 'a> de::DeserializeSeed<'de> for NodeSeed<'_, 'a> {
-    type Value = ();
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
-        d.deserialize_map(self)
-    }
-}
-
-impl<'de: 'a, 'a> de::Visitor<'de> for NodeSeed<'_, 'a> {
-    type Value = ();
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("a profile node")
-    }
-    fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
-        let out = self.0;
-        let (mut id, mut call_frame, mut hit_count, mut parent, mut ticks, mut location_id) =
-            (None, None, None, None, 0.0, None);
-        while let Some(key) = map.next_key::<NodeField>()? {
-            match key {
-                NodeField::Id => id = Some(map.next_value::<i64>()?),
-                NodeField::CallFrame => call_frame = Some(map.next_value::<RawCallFrame<'de>>()?),
-                NodeField::HitCount => hit_count = map.next_value::<Option<f64>>()?,
-                NodeField::Children => map.next_value_seed(IdsSeed(&mut out.children))?,
-                NodeField::Parent => parent = map.next_value::<Option<i64>>()?,
-                NodeField::PositionTicks => ticks = map.next_value_seed(TicksSeed)?,
-                NodeField::LocationId => location_id = map.next_value::<Option<i64>>()?,
-                NodeField::Other => {
-                    map.next_value::<de::IgnoredAny>()?;
-                }
-            }
-        }
-        out.id
-            .push(id.ok_or_else(|| de::Error::missing_field("id"))?);
-        out.call_frame
-            .push(call_frame.ok_or_else(|| de::Error::missing_field("callFrame"))?);
-        out.hit_count.push(hit_count.unwrap_or(0.0));
-        out.parent.push(parent);
-        out.ticks.push(ticks);
-        out.location_id.push(location_id);
-        out.children_offsets.push(out.children.len() as u32);
-        Ok(())
-    }
-}
-
-/// Appends an array of ids (or nothing for `null`) to a shared vector.
-struct IdsSeed<'x>(&'x mut Vec<i64>);
-
-impl<'de> de::DeserializeSeed<'de> for IdsSeed<'_> {
-    type Value = ();
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
-        d.deserialize_any(self)
-    }
-}
-
-impl<'de> de::Visitor<'de> for IdsSeed<'_> {
-    type Value = ();
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("an array of node ids")
-    }
-    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
-        Ok(())
-    }
-    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<(), A::Error> {
-        while let Some(id) = seq.next_element::<i64>()? {
-            self.0.push(id);
-        }
-        Ok(())
-    }
-}
-
-/// Sums `positionTicks[].ticks` without allocating.
-struct TicksSeed;
-
-impl<'de> de::DeserializeSeed<'de> for TicksSeed {
-    type Value = f64;
-    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<f64, D::Error> {
-        d.deserialize_any(self)
-    }
-}
-
-impl<'de> de::Visitor<'de> for TicksSeed {
-    type Value = f64;
-    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        f.write_str("an array of position ticks")
-    }
-    fn visit_unit<E: de::Error>(self) -> Result<f64, E> {
-        Ok(0.0)
-    }
-    fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<f64, A::Error> {
-        let mut sum = 0.0;
-        while let Some(t) = seq.next_element::<RawPositionTick>()? {
-            sum += t.ticks;
-        }
-        Ok(sum)
-    }
-}
-
-/// `Profiler.Profile`.
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct RawCpuProfile<'a> {
-    #[serde(borrow)]
-    pub nodes: RawNodes<'a>,
-    #[serde(default)]
-    pub start_time: f64,
-    #[serde(default)]
-    pub end_time: f64,
-    #[serde(default)]
-    pub samples: Option<Vec<i64>>,
-    #[serde(default)]
-    pub time_deltas: Option<Vec<f64>>,
-    #[serde(default, rename = "$vscode")]
-    pub vscode: Option<RawVscode<'a>>,
-}
-
 /// `HeapProfiler.SamplingHeapProfileNode` tree, flattened in document order
 /// (= preorder) by an iterative parser: no recursion per stack frame while
 /// parsing, and no owned recursive tree (or recursive drop) afterwards.
@@ -433,16 +248,21 @@ pub(crate) struct RawSource {
     pub source_reference: Option<f64>,
 }
 
-fn from_slice<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T, Error> {
-    // serde_json's default recursion limit (128) stays on: CPU profiles and
-    // the leaves of heap profiles are shallow.
-    serde_json::from_slice(bytes).map_err(|e| Error::Parse(e.to_string()))
+impl RawVscode<'_> {
+    pub(crate) fn into_owned(self) -> RawVscode<'static> {
+        RawVscode {
+            root_path: self.root_path,
+            locations: self
+                .locations
+                .into_iter()
+                .map(|l| RawAnnotationLocation {
+                    call_frame: l.call_frame.to_owned_frame(),
+                    locations: l.locations,
+                })
+                .collect(),
+        }
+    }
 }
-
-pub(crate) fn parse_cpu_profile(bytes: &[u8]) -> Result<RawCpuProfile<'_>, Error> {
-    from_slice(bytes)
-}
-
 pub(crate) fn parse_heap_profile(bytes: &[u8]) -> Result<RawHeapProfile<'_>, Error> {
     let mut s = Scanner::new(bytes);
     let (mut head, mut samples, mut vscode) = (None, Vec::new(), None);

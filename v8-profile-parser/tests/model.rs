@@ -984,3 +984,56 @@ fn categories() {
             .all(|&l| t.category[l] == Category::System));
     }
 }
+
+#[test]
+fn chunked_parsers_match_one_shot() {
+    let summary = |m: &mut CallTreeModel| {
+        let info = m.info();
+        let roots = m
+            .children(TreeView::BottomUp, None, SortBy::Total, 0, 50)
+            .unwrap();
+        let stats: Vec<_> = (0..m.locations().len() as u32)
+            .map(|l| m.location_stats(l).unwrap())
+            .collect();
+        (
+            format!("{info:?}"),
+            m.locations().function_name.clone(),
+            m.locations().src.clone(),
+            roots,
+            stats,
+        )
+    };
+    for name in [
+        "small.cpuprofile",
+        "issue173-recursion.cpuprofile",
+        "tsc-large.cpuprofile",
+    ] {
+        let Some(bytes) = fixture(name) else { continue };
+        let expected = summary(&mut CallTreeModel::from_cpu_profile(&bytes).unwrap());
+        for chunk in [1usize, 7, 4096, 1 << 20] {
+            if chunk == 1 && bytes.len() > 1 << 20 {
+                continue;
+            }
+            let mut p = CpuProfileParser::new();
+            for c in bytes.chunks(chunk) {
+                p.write(c).unwrap();
+            }
+            assert_eq!(
+                summary(&mut p.finish().unwrap()),
+                expected,
+                "{name} chunk {chunk}"
+            );
+        }
+    }
+    let bytes = fixture("small.heapprofile").unwrap();
+    let expected = summary(&mut CallTreeModel::from_heap_profile(&bytes).unwrap());
+    let mut p = HeapProfileParser::new();
+    for c in bytes.chunks(1000) {
+        p.write(c).unwrap();
+    }
+    assert_eq!(summary(&mut p.finish().unwrap()), expected);
+
+    let mut p = CpuProfileParser::new();
+    p.write(br#"{"nodes":[{"id":1,"callFrame":"#).unwrap();
+    assert!(matches!(p.finish(), Err(Error::Parse(_))));
+}

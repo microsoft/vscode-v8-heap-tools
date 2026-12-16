@@ -6,6 +6,7 @@
 //! set of nodes, only the "outermost" ones (not inside the subtree of a prior
 //! one) contribute their total.
 
+use crate::cpu_stream::{CpuProfileStream, RawCpuProfile};
 use crate::fxhash::FxHashMap;
 use crate::locations::{LocationBuilder, LocationTable};
 use crate::parse;
@@ -68,27 +69,28 @@ enum IdMap {
 }
 
 impl IdMap {
-    fn new(ids: &[i64]) -> IdMap {
-        let (min, max) = ids.iter().fold((i64::MAX, i64::MIN), |(lo, hi), &id| {
-            (lo.min(id), hi.max(id))
-        });
-        if ids.is_empty() {
+    fn new(len: usize, id_at: impl Fn(usize) -> i64) -> IdMap {
+        if len == 0 {
             return IdMap::Dense {
                 min: 0,
                 index: Vec::new(),
             };
         }
+        let (min, max) = (0..len).fold((i64::MAX, i64::MIN), |(lo, hi), i| {
+            let id = id_at(i);
+            (lo.min(id), hi.max(id))
+        });
         let span = max.abs_diff(min);
-        if span < (ids.len() as u64) * 4 + 1024 {
+        if span < (len as u64) * 4 + 1024 {
             let mut index = vec![NONE; span as usize + 1];
-            for (i, &id) in ids.iter().enumerate().rev() {
-                index[(id - min) as usize] = i as u32;
+            for i in (0..len).rev() {
+                index[(id_at(i) - min) as usize] = i as u32;
             }
             IdMap::Dense { min, index }
         } else {
             let mut map = FxHashMap::default();
-            for (i, &id) in ids.iter().enumerate() {
-                map.entry(id).or_insert(i as u32);
+            for i in 0..len {
+                map.entry(id_at(i)).or_insert(i as u32);
             }
             IdMap::Sparse(map)
         }
@@ -172,45 +174,77 @@ impl RawTree {
 
 impl Profile {
     pub fn from_cpu_profile(bytes: &[u8]) -> Result<Profile, Error> {
-        let raw = parse::parse_cpu_profile(bytes)?;
-        let nodes = &raw.nodes;
-        let mut locs = LocationBuilder::new(raw.vscode.as_ref());
+        Self::from_raw_cpu_profile(CpuProfileStream::parse(bytes)?)
+    }
+
+    pub fn from_raw_cpu_profile(raw: RawCpuProfile) -> Result<Profile, Error> {
+        let RawCpuProfile {
+            nodes,
+            start_time,
+            end_time,
+            samples: raw_samples,
+            time_deltas,
+            vscode,
+        } = raw;
+        let n = nodes.len();
+        let mut locs = LocationBuilder::new(vscode.as_ref());
         let root_path = locs.root_path().map(str::to_string);
 
-        let ids = IdMap::new(&nodes.id);
-        let location: Vec<u32> = (0..nodes.len())
-            .map(|i| locs.resolve(nodes.location_id[i], &nodes.call_frame[i]))
+        let ids = IdMap::new(n, |i| nodes.nodes[i].id);
+        // Frames are already deduplicated: resolve each once, unless a node
+        // carries its own `$vscode` location id.
+        let mut frame_location = vec![NONE; nodes.frames.frames.len()];
+        let mut location_ids = nodes.location_ids.iter().peekable();
+        let location: Vec<u32> = (0..n)
+            .map(|i| {
+                let f = nodes.nodes[i].frame as usize;
+                let cf = &nodes.frames.frames[f];
+                match location_ids.next_if(|(node, _)| *node as usize == i) {
+                    Some(&(_, id)) => locs.resolve(Some(id), cf),
+                    None => {
+                        if frame_location[f] == NONE {
+                            frame_location[f] = locs.resolve(None, cf);
+                        }
+                        frame_location[f]
+                    }
+                }
+            })
             .collect();
+        drop(frame_location);
 
         // Support both `children` and `parent` encodings.
-        let mut has_parent = vec![false; nodes.len()];
-        let mut edges: Vec<(u32, u32)> = Vec::with_capacity(nodes.len());
-        let mut add_edge = |p: u32, c: u32| {
-            if p != c && !has_parent[c as usize] {
-                has_parent[c as usize] = true;
-                edges.push((p, c));
-            }
-        };
-        for i in 0..nodes.len() {
-            for &child in nodes.children_of(i) {
-                if let Some(c) = ids.get(child) {
-                    add_edge(i as u32, c);
+        let tree = {
+            let mut has_parent = vec![false; n];
+            let mut edges: Vec<(u32, u32)> =
+                Vec::with_capacity(nodes.children.len() + nodes.parents.len());
+            let mut add_edge = |p: u32, c: u32| {
+                if p != c && !has_parent[c as usize] {
+                    has_parent[c as usize] = true;
+                    edges.push((p, c));
+                }
+            };
+            for i in 0..n {
+                for &child in nodes.children_of(i) {
+                    if let Some(c) = ids.get(child) {
+                        add_edge(i as u32, c);
+                    }
                 }
             }
-        }
-        for i in 0..nodes.len() {
-            if let Some(p) = nodes.parent[i].and_then(|p| ids.get(p)) {
-                add_edge(p, i as u32);
+            for &(i, p) in &nodes.parents {
+                if let Some(p) = ids.get(p) {
+                    add_edge(p, i);
+                }
             }
-        }
-        let tree = RawTree::from_edges(location, &edges, &has_parent);
+            RawTree::from_edges(location, &edges, &has_parent)
+        };
         let (order, pre_of_raw) = tree.preorder();
 
-        let duration = raw.end_time - raw.start_time;
+        let duration = end_time - start_time;
         let mut self_value = vec![0.0; order.len()];
-        let samples = match (&raw.samples, &raw.time_deltas) {
+        let raw_sample_count = raw_samples.as_ref().map_or(0, Vec::len);
+        let samples = match (raw_samples, time_deltas) {
             (Some(s), Some(d)) if !s.is_empty() => {
-                let samples = compute_samples(s, d, raw.start_time, raw.end_time, |id| {
+                let samples = compute_samples(&s, &d, start_time, end_time, |id| {
                     ids.get(id)
                         .map(|i| pre_of_raw[i as usize])
                         .filter(|&p| p != NONE)
@@ -222,15 +256,17 @@ impl Profile {
             }
             _ => {
                 // Legacy profiles without samples: spread the duration over hit counts.
-                let hits: f64 = nodes.hit_count.iter().sum();
+                let hits: f64 = nodes.nodes.iter().map(|n| n.hit_count as f64).sum();
                 if hits > 0.0 {
                     for (pre, &r) in order.iter().enumerate() {
-                        self_value[pre] = nodes.hit_count[r as usize] * duration / hits;
+                        self_value[pre] =
+                            nodes.nodes[r as usize].hit_count as f64 * duration / hits;
                     }
                 }
                 Samples::default()
             }
         };
+        drop(ids);
         let total = duration.max(
             samples
                 .start
@@ -238,15 +274,22 @@ impl Profile {
                 .map_or(0.0, |s| s + samples.duration.last().unwrap()),
         );
 
-        let node_ticks: Vec<f64> = order.iter().map(|&r| nodes.ticks[r as usize]).collect();
+        let node_ticks: Vec<f64> = order
+            .iter()
+            .map(|&r| nodes.nodes[r as usize].ticks as f64)
+            .collect();
         let is_root_name: Vec<bool> = order
             .iter()
-            .map(|&r| nodes.call_frame[r as usize].function_name == "(root)")
+            .map(|&r| nodes.call_frame(r as usize).function_name == "(root)")
             .collect();
+        let locations = locs.finish();
+        // The raw nodes aren't needed past this point.
+        drop(vscode);
+        drop(nodes);
 
         let mut p = Profile::assemble(
             ProfileKind::Cpu,
-            locs.finish(),
+            locations,
             &tree,
             &order,
             &pre_of_raw,
@@ -255,10 +298,10 @@ impl Profile {
             &node_ticks,
         );
         p.root_path = root_path;
-        p.start_time = raw.start_time;
-        p.end_time = raw.end_time;
+        p.start_time = start_time;
+        p.end_time = end_time;
         p.total = total;
-        p.raw_sample_count = raw.samples.as_ref().map_or(0, Vec::len);
+        p.raw_sample_count = raw_sample_count;
         p.samples = samples;
         Ok(p)
     }

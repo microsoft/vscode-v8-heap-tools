@@ -5,8 +5,9 @@
 //                                         --tsc <path to typescript/bin/tsc> [--project <tsconfig>] is given
 //   node fixtures/generate.mjs small      regenerate the committed small.* fixtures
 //   node --max-old-space-size=16384 fixtures/generate.mjs large-heap
+//   node fixtures/generate.mjs huge-cpu [--copies N]   fixtures/huge.cpuprofile (from tsc-large)
 import { Session } from 'node:inspector/promises';
-import { writeFileSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, openSync, writeSync, closeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { writeHeapSnapshot } from 'node:v8';
@@ -38,6 +39,52 @@ if (process.argv.includes('large-heap')) {
   process.exit(0);
 }
 
+// `node fixtures/generate.mjs huge-cpu [--copies N]` writes fixtures/huge.cpuprofile
+// (~470 MB with the default 30 copies, gitignored) for load testing
+// (microsoft/vscode#223565). It scales fixtures/tsc-large.cpuprofile: every copy
+// gets remapped node ids and its own script urls (so locations are distinct too),
+// and the copies' samples run one after the other.
+if (process.argv.includes('huge-cpu')) {
+  const copiesIndex = process.argv.indexOf('--copies');
+  const copies = copiesIndex === -1 ? 30 : Number(process.argv[copiesIndex + 1]);
+  const src = JSON.parse(readFileSync(join(dir, 'tsc-large.cpuprofile'), 'utf8'));
+  const root = src.nodes.find(n => n.callFrame.functionName === '(root)');
+  const stride = Math.max(...src.nodes.map(n => n.id));
+  const fd = openSync(join(dir, 'huge.cpuprofile'), 'w');
+  let buf = '';
+  const out = s => {
+    buf += s;
+    if (buf.length > 1 << 24) { writeSync(fd, buf); buf = ''; }
+  };
+  const mapId = (id, k) => (id === root.id ? id : id + k * stride);
+  const rootChildren = [];
+  for (let k = 0; k < copies; k++) for (const c of root.children) rootChildren.push(mapId(c, k));
+  out(`{"nodes":[${JSON.stringify({ ...root, children: rootChildren })}`);
+  for (let k = 0; k < copies; k++) {
+    for (const n of src.nodes) {
+      if (n === root) continue;
+      const url = n.callFrame.url.startsWith('file:') ? `${n.callFrame.url}?copy=${k}` : n.callFrame.url;
+      const node = { ...n, id: mapId(n.id, k), callFrame: { ...n.callFrame, url } };
+      if (n.children) node.children = n.children.map(c => mapId(c, k));
+      out(',' + JSON.stringify(node));
+    }
+  }
+  const duration = src.endTime - src.startTime;
+  out(`],"startTime":${src.startTime},"endTime":${src.startTime + copies * duration},"samples":[`);
+  for (let k = 0; k < copies; k++) out((k ? ',' : '') + src.samples.map(s => mapId(s, k)).join(','));
+  out('],"timeDeltas":[');
+  for (let k = 0; k < copies; k++) {
+    // the first delta of each later copy bridges the end of the previous one
+    const lastSample = src.timeDeltas.reduce((a, b) => a + b, 0);
+    const deltas = k ? [duration - lastSample + src.timeDeltas[0], ...src.timeDeltas.slice(1)] : src.timeDeltas;
+    out((k ? ',' : '') + deltas.join(','));
+  }
+  out(']}');
+  writeSync(fd, buf);
+  closeSync(fd);
+  console.log('done');
+  process.exit(0);
+}
 const session = new Session();
 session.connect();
 

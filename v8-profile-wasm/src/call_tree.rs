@@ -110,6 +110,60 @@ fn locations_to_js(t: &LocationTable) -> Result<JsValue, JsError> {
     Ok(obj.into())
 }
 
+/// Incremental `.cpuprofile` parser: `write` successive chunks of the file,
+/// then `finish` to get the model. Only the item being parsed is buffered in
+/// wasm memory.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct CpuProfileParser {
+    inner: parser::CpuProfileParser,
+}
+
+#[wasm_bindgen]
+impl CpuProfileParser {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> CpuProfileParser {
+        CpuProfileParser::default()
+    }
+
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), JsError> {
+        self.inner.write(chunk).map_err(err)
+    }
+
+    pub fn finish(self) -> Result<CallTreeModel, JsError> {
+        self.inner
+            .finish()
+            .map(|inner| CallTreeModel { inner })
+            .map_err(err)
+    }
+}
+
+/// Incremental `.heapprofile` parser (same interface as `CpuProfileParser`;
+/// buffers the chunks, since sampling heap profiles are small).
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct HeapProfileParser {
+    inner: parser::HeapProfileParser,
+}
+
+#[wasm_bindgen]
+impl HeapProfileParser {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> HeapProfileParser {
+        HeapProfileParser::default()
+    }
+
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), JsError> {
+        self.inner.write(chunk).map_err(err)
+    }
+
+    pub fn finish(self) -> Result<CallTreeModel, JsError> {
+        self.inner
+            .finish()
+            .map(|inner| CallTreeModel { inner })
+            .map_err(err)
+    }
+}
 #[wasm_bindgen]
 pub struct CallTreeModel {
     inner: parser::CallTreeModel,
