@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import { before, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,7 +15,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = join(here, '..', 'pkg');
 const fixtures = join(here, '..', '..', 'fixtures');
-const fixture = name => readFileSync(join(fixtures, name));
+// Large fixtures are stored gzipped.
+const fixture = name =>
+  existsSync(join(fixtures, name))
+    ? readFileSync(join(fixtures, name))
+    : gunzipSync(readFileSync(join(fixtures, name + '.gz')));
 
 const HeapSortBy = { SelfSize: 0, RetainedSize: 1, Name: 2, Count: 3, Distance: 4 };
 

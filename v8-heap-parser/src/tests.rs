@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::{fs, io::Read, path::Path};
 
 use serde::Deserialize;
 
@@ -9,6 +9,19 @@ fn fixture(name: &str) -> std::path::PathBuf {
         .join("..")
         .join("fixtures")
         .join(name)
+}
+
+/// Reads a fixture, falling back to its gzipped copy (large fixtures are stored as .gz).
+fn read_fixture(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
+    let path = path.as_ref();
+    if path.exists() {
+        return fs::read(path);
+    }
+    let mut gz = path.as_os_str().to_owned();
+    gz.push(".gz");
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(fs::File::open(gz)?).read_to_end(&mut out)?;
+    Ok(out)
 }
 
 fn parse_chunked(bytes: &[u8], mut next_len: impl FnMut() -> usize) -> Result<HeapSnapshot> {
@@ -86,8 +99,8 @@ struct RefEdge {
 /// Compares the snapshot with numbers produced by DevTools itself (see
 /// fixtures/devtools-reference.mjs).
 fn assert_devtools_parity(snapshot_file: &Path, reference_file: &Path) {
-    let reference: Reference = serde_json::from_slice(&fs::read(reference_file).unwrap()).unwrap();
-    let s = parse_slice(&fs::read(snapshot_file).unwrap()).unwrap();
+    let reference: Reference = serde_json::from_slice(&read_fixture(reference_file).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(snapshot_file).unwrap()).unwrap();
 
     assert_eq!(s.node_count(), reference.node_count);
     assert_eq!(s.edge_count(), reference.edge_count);
@@ -191,7 +204,7 @@ fn devtools_parity_medium_if_present() {
 
 #[test]
 fn issue183_fixture_loads() {
-    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
     assert_eq!(s.node_count(), 17716);
     assert!(s.total_size() > 0);
     assert!(!s.aggregates().groups().is_empty());
@@ -212,7 +225,7 @@ fn chunk_boundaries_do_not_matter() {
             .collect::<Vec<_>>()
     };
 
-    let bytes = fs::read(fixture("dom-detached.heapsnapshot")).unwrap();
+    let bytes = read_fixture(fixture("dom-detached.heapsnapshot")).unwrap();
     let expected = summary(&parse_slice(&bytes).unwrap());
     assert_eq!(summary(&parse_chunked(&bytes, || 1).unwrap()), expected);
     for seed in 1..20 {
@@ -221,7 +234,7 @@ fn chunk_boundaries_do_not_matter() {
         assert_eq!(summary(&parse_chunked(&bytes, small).unwrap()), expected);
     }
 
-    let bytes = fs::read(fixture("issue183-crash.heapsnapshot")).unwrap();
+    let bytes = read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap();
     let expected = summary(&parse_slice(&bytes).unwrap());
     for seed in 1..4 {
         assert_eq!(
@@ -269,7 +282,7 @@ fn garbage_and_truncated_input_error() {
         );
     }
 
-    let file = fs::read(fixture("issue183-crash.heapsnapshot")).unwrap();
+    let file = read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap();
     for cut in [0, 1, 100, 1000, file.len() / 2, file.len() - 2] {
         assert!(parse_slice(&file[..cut]).is_err());
     }
@@ -322,7 +335,7 @@ fn garbage_and_truncated_input_error() {
 
 #[test]
 fn random_garbage_never_panics() {
-    let base = fs::read(fixture("dom-detached.heapsnapshot")).unwrap();
+    let base = read_fixture(fixture("dom-detached.heapsnapshot")).unwrap();
     let mut r = rng(42);
     for _ in 0..500 {
         let mut b = base.clone();
@@ -358,7 +371,7 @@ fn root_in_the_middle() {
 fn find_by_id_sorted_and_unsorted() {
     // Ids are normally increasing, except for a short tail of nodes that V8
     // appends at the end.
-    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
     assert_eq!(s.sorted_id_prefix_for_test(), 17627);
     for i in (0..s.node_count() as u32).step_by(7) {
         assert_eq!(s.find_by_id(u64::from(s.node_id(i))), Some(i));
@@ -385,7 +398,7 @@ fn find_by_id_sorted_and_unsorted() {
 
 #[test]
 fn detached_dom_classification() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let by_id = |id| s.find_by_id(id).unwrap();
     // Explicitly detached, and the native child it propagates to.
     assert_eq!(s.node_name(by_id(13)), "Detached <div id=\"leak\">");
@@ -423,7 +436,7 @@ fn legacy_detached_names() {
 
 #[test]
 fn paging_and_sorting() {
-    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
     let aggs = s.aggregates();
     let mut pager = Pager::new();
     for sort in [
@@ -489,7 +502,7 @@ fn paging_and_sorting() {
 
 #[test]
 fn filtered_aggregates() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let aggs = s.aggregate(|i| s.class_name(i) == "Foo");
     assert_eq!(aggs.groups().len(), 3);
     assert_eq!(aggs.node_count(), 3);
@@ -508,7 +521,7 @@ fn filtered_aggregates() {
 
 #[test]
 fn edge_display_names() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let names: Vec<String> = s
         .edges(s.root_index())
         .map(|e| s.edge_display_name(e).into_owned())
@@ -524,7 +537,7 @@ fn edge_display_names() {
 
 #[test]
 fn retainer_graph_bfs() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let span = s.find_by_id(17).unwrap();
     let g = retainer_graph(&s, span, 10, 100);
     let ids: Vec<(u32, u32)> = g
@@ -545,7 +558,7 @@ fn retainer_graph_bfs() {
 
 #[test]
 fn timings_and_names() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let names: Vec<&str> = s.timings().iter().map(|t| t.0).collect();
     assert!(names.contains(&"parse"));
     assert!(names.contains(&"dominators and retained sizes"));
@@ -571,7 +584,7 @@ fn declared_counts_do_not_reserve_memory() {
     assert!(s.memory_usage() < 1 << 20);
 
     // Growth stays geometric when the declared counts are too small.
-    let bytes = fs::read(fixture("issue183-crash.heapsnapshot")).unwrap();
+    let bytes = read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap();
     let text = String::from_utf8(bytes).unwrap();
     let lying = text.replacen(r#""node_count":17716"#, r#""node_count":3"#, 1);
     assert_ne!(lying, text);
@@ -610,7 +623,7 @@ fn deeply_nested_header_is_an_error() {
 
 #[test]
 fn retainers_include_root_and_weak_edges() {
-    let s = parse_slice(&fs::read(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("dom-detached.heapsnapshot")).unwrap()).unwrap();
     let mut pager = Pager::new();
     // Window is retained by the root's shortcut edge, which establishes its distance.
     let window = s.find_by_id(3).unwrap();
@@ -626,7 +639,7 @@ fn retainers_include_root_and_weak_edges() {
 
     // Every node at distance 1 lists the root among its retainers, and weak
     // retainers sort after strong ones.
-    let s = parse_slice(&fs::read(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
+    let s = parse_slice(&read_fixture(fixture("issue183-crash.heapsnapshot")).unwrap()).unwrap();
     let mut mixed = 0;
     for i in 0..s.node_count() as u32 {
         let page = pager.retainers(&s, i, SortBy::RetainedSize, 0, usize::MAX);

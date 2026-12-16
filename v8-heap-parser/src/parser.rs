@@ -129,7 +129,7 @@ impl ValueBuilder {
 ///
 /// ```
 /// let mut p = v8_heap_parser::SnapshotParser::new();
-/// # let bytes: &[u8] = include_bytes!("../../fixtures/issue183-crash.heapsnapshot");
+/// # let bytes: &[u8] = include_bytes!("../../fixtures/dom-detached.heapsnapshot");
 /// for chunk in bytes.chunks(64 * 1024) {
 ///     p.write(chunk)?;
 /// }

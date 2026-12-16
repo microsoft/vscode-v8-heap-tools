@@ -3,3 +3,4 @@
 *.cpuprofile binary linguist-generated
 *.heapprofile binary linguist-generated
 fixtures/*.devtools.json binary linguist-generated
+*.gz binary

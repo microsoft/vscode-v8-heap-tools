@@ -3,7 +3,7 @@
 // Rust implementation in v8-heap-parser is tested against.
 //
 // Usage:
-//   node fixtures/devtools-reference.mjs <file.heapsnapshot> [out.json]
+//   node fixtures/devtools-reference.mjs <file.heapsnapshot[.gz]> [out.json[.gz]]
 //
 // Requirements:
 //   - The `chrome-devtools-frontend` npm package, extracted. By default this
@@ -19,6 +19,7 @@ import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as zlib from 'node:zlib';
 
 const DEVTOOLS_VERSION = '1.0.1763861';
 
@@ -135,7 +136,8 @@ const { SecondaryInitManager } = await import(pathToFileURL(join(workerDir, 'Hea
 const origWarn = console.warn;
 console.warn = () => {}; // unreachable-node problem reports
 const loader = new HeapSnapshotLoader(undefined);
-const stream = fs.createReadStream(input, { encoding: 'utf8', highWaterMark: 1 << 20 });
+const raw = fs.createReadStream(input, { highWaterMark: 1 << 20 });
+const stream = (input.endsWith('.gz') ? raw.pipe(zlib.createGunzip()) : raw).setEncoding('utf8');
 for await (const chunk of stream) {
   loader.write(chunk);
 }
@@ -237,7 +239,8 @@ const result = {
 
 const json = JSON.stringify(result, null, 1);
 if (output) {
-  fs.writeFileSync(output, json + '\n');
+  const text = json + '\n';
+  fs.writeFileSync(output, output.endsWith('.gz') ? zlib.gzipSync(text, { level: 9 }) : text);
 } else {
   process.stdout.write(json + '\n');
 }

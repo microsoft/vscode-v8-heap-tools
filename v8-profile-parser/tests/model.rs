@@ -8,7 +8,14 @@ fn fixture(name: &str) -> Option<Vec<u8>> {
     let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../fixtures")
         .join(name);
-    std::fs::read(p).ok()
+    if let Ok(bytes) = std::fs::read(&p) {
+        return Some(bytes);
+    }
+    // Large fixtures are stored gzipped.
+    let gz = std::fs::File::open(p.with_file_name(format!("{name}.gz"))).ok()?;
+    let mut out = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(gz), &mut out).ok()?;
+    Some(out)
 }
 
 /// Independent reference: (stack of function names root->leaf excluding

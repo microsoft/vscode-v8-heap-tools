@@ -339,9 +339,15 @@ mod tests {
     fn model() -> parser::CallTreeModel {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../fixtures/issue173-recursion.cpuprofile"
+            "/../fixtures/issue173-recursion.cpuprofile.gz"
         );
-        parser::CallTreeModel::from_cpu_profile(&std::fs::read(path).unwrap()).unwrap()
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()),
+            &mut bytes,
+        )
+        .unwrap();
+        parser::CallTreeModel::from_cpu_profile(&bytes).unwrap()
     }
 
     fn mask(m: &parser::CallTreeModel, json: &str) -> Vec<bool> {
