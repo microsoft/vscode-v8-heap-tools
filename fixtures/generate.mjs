@@ -1,6 +1,14 @@
-// Generates realistic fixtures for tests/playground. Run: node fixtures/generate.mjs
+// Generates fixtures for tests and the playground.
+//
+//   node fixtures/generate.mjs            gitignored large fixtures: medium.heapsnapshot,
+//                                         large.heapprofile, and tsc-large.cpuprofile when
+//                                         --tsc <path to typescript/bin/tsc> [--project <tsconfig>] is given
+//   node fixtures/generate.mjs small      regenerate the committed small.* fixtures
+//   node --max-old-space-size=16384 fixtures/generate.mjs large-heap
 import { Session } from 'node:inspector/promises';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { writeHeapSnapshot } from 'node:v8';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,11 +74,26 @@ async function heapProfile(name, scale) {
   writeFileSync(join(dir, name), JSON.stringify(profile));
 }
 
-await cpu('small.cpuprofile', 1, 100);
-await cpu('large.cpuprofile', 25, 50);
-await heapProfile('small.heapprofile', 1);
-await heapProfile('large.heapprofile', 10);
-for (let i = 0; i < 40; i++) retained.push(buildTree(5, 5));
-writeHeapSnapshot(join(dir, 'medium.heapsnapshot'));
+if (process.argv.includes('small')) {
+  await cpu('small.cpuprofile', 1, 100);
+  await heapProfile('small.heapprofile', 1);
+} else {
+  // A realistic, deep CPU profile: the TypeScript compiler type-checking its own declarations.
+  const tscIndex = process.argv.indexOf('--tsc');
+  if (tscIndex !== -1) {
+    const tsc = process.argv[tscIndex + 1];
+    const out = mkdtempSync(join(tmpdir(), 'cpuprof-'));
+    const projectIndex = process.argv.indexOf('--project');
+    const target = projectIndex !== -1
+      ? ['-p', process.argv[projectIndex + 1]]
+      : ['--target', 'es2022', '--types', 'node', join(dirname(tsc), '..', 'lib', 'typescript.d.ts')];
+    spawnSync(process.execPath, ['--cpu-prof', '--cpu-prof-dir=' + out, '--cpu-prof-interval=100', tsc, '--noEmit', ...target], { stdio: 'inherit' });
+    renameSync(join(out, readdirSync(out)[0]), join(dir, 'tsc-large.cpuprofile'));
+    rmSync(out, { recursive: true, force: true });
+  }
+  await heapProfile('large.heapprofile', 10);
+  for (let i = 0; i < 40; i++) retained.push(buildTree(5, 5));
+  writeHeapSnapshot(join(dir, 'medium.heapsnapshot'));
+}
 session.disconnect();
 console.log('done');
