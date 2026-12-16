@@ -1,5 +1,11 @@
 [workspace]
-members = ["v8-heap-parser", "v8-heap-cli"]
+resolver = "2"
+members = ["v8-heap-parser", "v8-profile-parser", "v8-profile-wasm", "v8-heap-cli"]
 
 [patch.crates-io]
 v8-heap-parser = { path = "v8-heap-parser" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
