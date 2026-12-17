@@ -99,7 +99,8 @@ struct RefEdge {
 /// Compares the snapshot with numbers produced by DevTools itself (see
 /// fixtures/devtools-reference.mjs).
 fn assert_devtools_parity(snapshot_file: &Path, reference_file: &Path) {
-    let reference: Reference = serde_json::from_slice(&read_fixture(reference_file).unwrap()).unwrap();
+    let reference: Reference =
+        serde_json::from_slice(&read_fixture(reference_file).unwrap()).unwrap();
     let s = parse_slice(&read_fixture(snapshot_file).unwrap()).unwrap();
 
     assert_eq!(s.node_count(), reference.node_count);
@@ -376,7 +377,10 @@ fn find_by_id_sorted_and_unsorted() {
     for i in (0..s.node_count() as u32).step_by(7) {
         assert_eq!(s.find_by_id(u64::from(s.node_id(i))), Some(i));
     }
-    let max = (0..s.node_count() as u32).map(|i| s.node_id(i)).max().unwrap();
+    let max = (0..s.node_count() as u32)
+        .map(|i| s.node_id(i))
+        .max()
+        .unwrap();
     assert_eq!(s.find_by_id(u64::from(max) + 1), None);
     assert_eq!(s.find_by_id(u64::MAX), None);
 
@@ -571,12 +575,18 @@ fn timings_and_names() {
 fn declared_counts_do_not_reserve_memory() {
     // A tiny file claiming 230M nodes and 1G edges must not reserve memory
     // for them: on wasm that memory is never returned (crashing later loads).
-    let json = mini(r#"["", "a", "b"]"#)
-        .replace(r#""node_count":2,"edge_count":1"#, r#""node_count":230000000,"edge_count":1000000000"#);
+    let json = mini(r#"["", "a", "b"]"#).replace(
+        r#""node_count":2,"edge_count":1"#,
+        r#""node_count":230000000,"edge_count":1000000000"#,
+    );
     let (head, tail) = json.split_at(json.find("3,1,3,10,0]").unwrap());
     let mut p = SnapshotParser::new();
     p.write(head.as_bytes()).unwrap();
-    assert!(p.reserved_column_bytes() < 1 << 20, "{}", p.reserved_column_bytes());
+    assert!(
+        p.reserved_column_bytes() < 1 << 20,
+        "{}",
+        p.reserved_column_bytes()
+    );
     p.write(tail.as_bytes()).unwrap();
     assert!(p.reserved_column_bytes() < 1 << 20);
     let s = p.finish().unwrap();
@@ -608,10 +618,8 @@ fn deeply_nested_header_is_an_error() {
     assert!(matches!(r, Err(Error::Invalid(m)) if m.contains("nested too deeply")));
 
     // Deep nesting outside the header is skipped iteratively.
-    let json = mini(r#"["", "a", "b"]"#).replace(
-        r#""unknown":"#,
-        &format!(r#""unknown2":{deep},"unknown":"#),
-    );
+    let json = mini(r#"["", "a", "b"]"#)
+        .replace(r#""unknown":"#, &format!(r#""unknown2":{deep},"unknown":"#));
     let r = std::thread::Builder::new()
         .stack_size(256 * 1024)
         .spawn(move || parse_slice(json.as_bytes()).map(|s| s.node_count()))
@@ -628,7 +636,11 @@ fn retainers_include_root_and_weak_edges() {
     // Window is retained by the root's shortcut edge, which establishes its distance.
     let window = s.find_by_id(3).unwrap();
     let page = pager.retainers(&s, window, SortBy::Distance, 0, 10);
-    let retainers: Vec<u32> = page.items.iter().map(|&r| s.node_id(s.retainer_node(r))).collect();
+    let retainers: Vec<u32> = page
+        .items
+        .iter()
+        .map(|&r| s.node_id(s.retainer_node(r)))
+        .collect();
     assert_eq!(page.total, 3);
     assert!(retainers.contains(&1), "{retainers:?}");
     // A node retained only weakly still lists its weak retainer.

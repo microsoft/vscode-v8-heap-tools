@@ -23,7 +23,7 @@ parameters:
   - name: channel
     displayName: 🚀 Rust channel
     type: string
-    default: 1.90
+    default: prod-1.97
 
 extends:
   template: azure-pipelines/npm-package/pipeline.yml@templates
@@ -66,6 +66,9 @@ extends:
 
           - script: cargo install wasm-bindgen-cli --version 0.2.130 --locked
             displayName: 🦀 Install wasm-bindgen-cli
+
+          - script: cd .. && cargo fmt --all -- --check
+            displayName: 🧹 Check Rust formatting
 
           - script: cd .. && cargo test --workspace
             displayName: 🦀 Test
