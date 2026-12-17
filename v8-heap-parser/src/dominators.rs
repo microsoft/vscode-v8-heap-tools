@@ -20,55 +20,56 @@ pub(crate) fn dominators_and_retained_sizes(s: &HeapSnapshot) -> (Vec<u32>, Vec<
 
     let r = s.root_index() + 1;
 
-    let mut dfs = |root: u32,
-                   n: &mut u32,
-                   parent: &mut [u32],
-                   vertex: &mut [u32],
-                   label: &mut [u32],
-                   semi: &mut [u32]| {
-        next_edge[(root - 1) as usize] = s.edges(root - 1).start;
-        let mut v = root;
-        while v != 0 {
-            let vu = v as usize;
-            if semi[vu] == 0 {
-                *n += 1;
-                semi[vu] = *n;
-                vertex[*n as usize] = v;
-                label[vu] = v;
-            }
-            let mut v_next = parent[vu];
-            let vo = v - 1;
-            let end = s.edges(vo).end;
-            while next_edge[vo as usize] < end {
-                let e = next_edge[vo as usize];
-                if s.is_essential_edge(e) {
-                    let wo = s.edge_target(e);
-                    let w = wo + 1;
-                    if semi[w as usize] == 0 {
-                        parent[w as usize] = v;
-                        next_edge[wo as usize] = s.edges(wo).start;
-                        v_next = w;
-                        break;
-                    }
+    {
+        let mut dfs = |root: u32,
+                       n: &mut u32,
+                       parent: &mut [u32],
+                       vertex: &mut [u32],
+                       label: &mut [u32],
+                       semi: &mut [u32]| {
+            next_edge[(root - 1) as usize] = s.edges(root - 1).start;
+            let mut v = root;
+            while v != 0 {
+                let vu = v as usize;
+                if semi[vu] == 0 {
+                    *n += 1;
+                    semi[vu] = *n;
+                    vertex[*n as usize] = v;
+                    label[vu] = v;
                 }
-                next_edge[vo as usize] += 1;
+                let mut v_next = parent[vu];
+                let vo = v - 1;
+                let end = s.edges(vo).end;
+                while next_edge[vo as usize] < end {
+                    let e = next_edge[vo as usize];
+                    if s.is_essential_edge(e) {
+                        let wo = s.edge_target(e);
+                        let w = wo + 1;
+                        if semi[w as usize] == 0 {
+                            parent[w as usize] = v;
+                            next_edge[wo as usize] = s.edges(wo).start;
+                            v_next = w;
+                            break;
+                        }
+                    }
+                    next_edge[vo as usize] += 1;
+                }
+                v = v_next;
             }
-            v = v_next;
-        }
-    };
+        };
 
-    dfs(r, &mut n, &mut parent, &mut vertex, &mut label, &mut semi);
+        dfs(r, &mut n, &mut parent, &mut vertex, &mut label, &mut semi);
 
-    if (n as usize) < node_count {
-        // Orphans: nodes with only weak (non-essential) retainers.
-        for v in 1..=node_count as u32 {
-            if semi[v as usize] == 0 && has_only_weak_retainers(s, v - 1) {
-                parent[v as usize] = r;
-                dfs(v, &mut n, &mut parent, &mut vertex, &mut label, &mut semi);
+        if (n as usize) < node_count {
+            // Orphans: nodes with only weak (non-essential) retainers.
+            for v in 1..=node_count as u32 {
+                if semi[v as usize] == 0 && has_only_weak_retainers(s, v - 1) {
+                    parent[v as usize] = r;
+                    dfs(v, &mut n, &mut parent, &mut vertex, &mut label, &mut semi);
+                }
             }
         }
     }
-    drop(dfs);
 
     if (n as usize) < node_count {
         // Remaining unreachable nodes (e.g. cliques retaining each other)
