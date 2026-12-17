@@ -60,11 +60,16 @@ fn main() {
         end: info.duration,
         min_width: info.duration / 2000.0,
     };
-    let t1 = Instant::now();
-    let boxes = model.track(&q).unwrap();
+    let mut best = std::time::Duration::MAX;
+    let mut boxes = model.track(&q).unwrap();
+    for _ in 0..20 {
+        let t1 = Instant::now();
+        boxes = model.track(&q).unwrap();
+        best = best.min(t1.elapsed());
+    }
     println!(
-        "getTrack 2000px: {:?} boxes={} maxDepth={}",
-        t1.elapsed(),
+        "getTrack 2000px (best of 20): {:?} boxes={} maxDepth={}",
+        best,
         boxes.x1.len(),
         boxes.max_depth
     );

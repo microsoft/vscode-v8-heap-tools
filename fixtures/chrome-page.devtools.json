@@ -169,5 +169,6 @@
       "dur": 81650
     }
   ],
-  "forcedReflows": 800
+  "forcedReflows": 800,
+  "layoutShifts": []
 }

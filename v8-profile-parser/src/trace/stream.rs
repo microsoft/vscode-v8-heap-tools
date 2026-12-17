@@ -17,7 +17,15 @@ use crate::Error;
 pub(crate) trait Sink {
     fn event(&mut self, json: &[u8]) -> Result<(), Error>;
     fn metadata(&mut self, json: &[u8]) -> Result<(), Error>;
+    /// An event larger than the per-item limit was skipped.
+    fn oversized_event(&mut self) {}
 }
+
+/// Most bytes buffered for one event or the metadata object; larger ones are
+/// skipped without buffering.
+pub(crate) const MAX_ITEM: usize = 256 << 20;
+/// Most bytes inflated from gzip input (a sanity cap against gzip bombs).
+pub(crate) const MAX_INFLATED: u64 = 8 << 30;
 
 /// Resumable scan of one JSON value.
 #[derive(Debug, Default, Clone, Copy)]
@@ -115,8 +123,12 @@ enum State {
     },
     Key,
     Value(Field),
-    /// Skipping a value we don't need, without buffering it.
-    Skip,
+    /// Skipping a value without buffering it: one we don't need (then back
+    /// to the top-level object, rray = None) or an oversized event (then
+    /// back to its array).
+    Skip {
+        array: Option<bool>,
+    },
     /// In an events array (`top_level` for the plain-array form).
     Array {
         first: bool,
@@ -136,6 +148,7 @@ pub(crate) struct JsonStream {
     scan: ValueScan,
     consumed: u64,
     saw_events: bool,
+    max_item: usize,
 }
 
 impl JsonStream {
@@ -146,7 +159,14 @@ impl JsonStream {
             scan: ValueScan::default(),
             consumed: 0,
             saw_events: false,
+            max_item: MAX_ITEM,
         }
+    }
+
+    /// With a different per-item buffering limit (for tests).
+    pub fn with_max_item(mut self, max_item: usize) -> Self {
+        self.max_item = max_item;
+        self
     }
 
     pub fn write(&mut self, chunk: &[u8], sink: &mut dyn Sink) -> Result<(), Error> {
@@ -191,12 +211,18 @@ impl JsonStream {
             Ok(pos)
         };
         loop {
-            if self.state == State::Skip {
+            if let State::Skip { array } = self.state {
                 match self.scan.scan(&data[pos..], eof) {
                     Some(len) => {
                         pos += len;
                         self.scan = ValueScan::default();
-                        self.state = State::Top { first: false };
+                        self.state = match array {
+                            None => State::Top { first: false },
+                            Some(top_level) => State::Array {
+                                first: false,
+                                top_level,
+                            },
+                        };
                     }
                     None => {
                         // Drop what was scanned; resume at the start of the next data.
@@ -250,6 +276,9 @@ impl JsonStream {
                     }
                     let mut scan = ValueScan::default();
                     let Some(len) = scan.scan(&data[pos..], eof) else {
+                        if data.len() - pos > self.max_item {
+                            return Err(self.error("key too long", pos));
+                        }
                         return done(self, pos);
                     };
                     let mut colon = pos + len;
@@ -281,15 +310,22 @@ impl JsonStream {
                 }
                 State::Value(Field::Metadata) => {
                     let Some(len) = self.scan.scan(&data[pos..], eof) else {
+                        if data.len() - pos > self.max_item {
+                            // Too large to buffer: dropped.
+                            self.state = State::Skip { array: None };
+                            continue;
+                        }
                         return done(self, pos);
                     };
                     self.scan = ValueScan::default();
-                    sink.metadata(&data[pos..pos + len])?;
+                    if len <= self.max_item {
+                        sink.metadata(&data[pos..pos + len])?;
+                    }
                     pos += len;
                     State::Top { first: false }
                 }
-                State::Value(_) => State::Skip,
-                State::Skip => unreachable!(),
+                State::Value(_) => State::Skip { array: None },
+                State::Skip { .. } => unreachable!(),
                 State::Array { first, top_level } => match c {
                     b']' => {
                         pos += 1;
@@ -312,10 +348,21 @@ impl JsonStream {
                 },
                 State::Element { top_level } => {
                     let Some(len) = self.scan.scan(&data[pos..], eof) else {
+                        if data.len() - pos > self.max_item {
+                            sink.oversized_event();
+                            self.state = State::Skip {
+                                array: Some(top_level),
+                            };
+                            continue;
+                        }
                         return done(self, pos);
                     };
                     self.scan = ValueScan::default();
-                    sink.event(&data[pos..pos + len])?;
+                    if len <= self.max_item {
+                        sink.event(&data[pos..pos + len])?;
+                    } else {
+                        sink.oversized_event();
+                    }
                     pos += len;
                     State::Array {
                         first: false,
@@ -334,10 +381,19 @@ struct Inflated<S: Sink> {
     json: JsonStream,
     sink: S,
     error: Option<Error>,
+    total: u64,
+    max_total: u64,
 }
 
 impl<S: Sink> Write for Inflated<S> {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.total += buf.len() as u64;
+        if self.error.is_none() && self.total > self.max_total {
+            self.error = Some(Error::Parse(format!(
+                "inflated trace is larger than {} MB",
+                self.max_total >> 20
+            )));
+        }
         if self.error.is_none() {
             if let Err(e) = self.json.write(buf, &mut self.sink) {
                 self.error = Some(e);
@@ -366,13 +422,26 @@ enum Mode<S: Sink> {
 /// Push parser over raw (possibly gzipped) trace bytes.
 pub(crate) struct ByteStream<S: Sink> {
     mode: Mode<S>,
+    max_item: usize,
+    max_inflated: u64,
 }
 
 impl<S: Sink> ByteStream<S> {
     pub fn new(sink: S) -> Self {
+        Self::with_limits(sink, MAX_ITEM, MAX_INFLATED)
+    }
+
+    /// With other limits on per-item buffering and inflated size (for tests).
+    pub fn with_limits(sink: S, max_item: usize, max_inflated: u64) -> Self {
         ByteStream {
             mode: Mode::Sniff(Vec::new(), sink),
+            max_item,
+            max_inflated,
         }
+    }
+
+    fn json(&self) -> JsonStream {
+        JsonStream::new().with_max_item(self.max_item)
     }
 
     pub fn write(&mut self, chunk: &[u8]) -> Result<(), Error> {
@@ -386,12 +455,14 @@ impl<S: Sink> ByteStream<S> {
             };
             self.mode = if head[0] == 0x1f && head[1] == 0x8b {
                 Mode::Gzip(Box::new(MultiGzDecoder::new(Inflated {
-                    json: JsonStream::new(),
+                    json: self.json(),
                     sink,
                     error: None,
+                    total: 0,
+                    max_total: self.max_inflated,
                 })))
             } else {
-                Mode::Plain(JsonStream::new(), sink)
+                Mode::Plain(self.json(), sink)
             };
             return self.write_mode(&head);
         }
@@ -416,7 +487,7 @@ impl<S: Sink> ByteStream<S> {
     pub fn finish(self) -> Result<S, Error> {
         match self.mode {
             Mode::Sniff(head, mut sink) => {
-                let mut json = JsonStream::new();
+                let mut json = JsonStream::new().with_max_item(self.max_item);
                 json.write(&head, &mut sink)?;
                 json.finish(&mut sink)?;
                 Ok(sink)
@@ -448,6 +519,7 @@ mod tests {
     struct Collect {
         events: Vec<String>,
         metadata: Option<String>,
+        oversized: usize,
     }
 
     impl Sink for Collect {
@@ -459,6 +531,9 @@ mod tests {
             self.metadata = Some(String::from_utf8(json.to_vec()).unwrap());
             Ok(())
         }
+        fn oversized_event(&mut self) {
+            self.oversized += 1;
+        }
     }
 
     fn parse(input: &[u8], chunk: usize) -> Result<Collect, Error> {
@@ -469,6 +544,71 @@ mod tests {
         s.finish()
     }
 
+    /// Events and metadata larger than the per-item limit are skipped without
+    /// being buffered; the inflated size of gzip input is capped.
+    #[test]
+    fn oversized_items_are_skipped() {
+        let big = "x".repeat(10_000);
+        let input = format!(
+            r#"{{"metadata":{{"note":"{big}"}},"traceEvents":[{{"name":"a"}},{{"name":"{big}","args":{{"s":"]}}"}}}},{{"name":"b"}}],"other":1}}"#
+        );
+        let plain = |chunk: usize| {
+            let mut s = ByteStream::with_limits(Collect::default(), 1000, u64::MAX);
+            for c in input.as_bytes().chunks(chunk) {
+                s.write(c).unwrap();
+            }
+            s.finish().unwrap()
+        };
+        for chunk in [7, 999, 1500, input.len()] {
+            let out = plain(chunk);
+            assert_eq!(
+                out.events,
+                [r#"{"name":"a"}"#, r#"{"name":"b"}"#],
+                "chunk {chunk}"
+            );
+            assert_eq!(out.oversized, 1);
+            assert!(out.metadata.is_none());
+        }
+        // The same within the default limit.
+        let out = parse(input.as_bytes(), 1000).unwrap();
+        assert_eq!((out.events.len(), out.oversized), (3, 0));
+        assert!(out.metadata.is_some());
+        // Oversized events in the plain-array form.
+        let array = format!(r#"[{{"name":"{big}"}},{{"name":"c"}}"#);
+        let mut s = ByteStream::with_limits(Collect::default(), 1000, u64::MAX);
+        for c in array.as_bytes().chunks(512) {
+            s.write(c).unwrap();
+        }
+        let out = s.finish().unwrap();
+        assert_eq!((out.events.len(), out.oversized), (1, 1));
+        // A key can't be skipped: it's an error.
+        let key = format!(r#"{{"{big}":1,"traceEvents":[]}}"#);
+        let mut s = ByteStream::with_limits(Collect::default(), 1000, u64::MAX);
+        assert!(key
+            .as_bytes()
+            .chunks(512)
+            .try_for_each(|c| s.write(c))
+            .is_err());
+        // Gzip bomb: inflated size is capped.
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(br#"{"traceEvents":[{"name":""#).unwrap();
+        for _ in 0..100 {
+            gz.write_all(&[b'y'; 10_000]).unwrap();
+        }
+        gz.write_all(br#""}]}"#).unwrap();
+        let bytes = gz.finish().unwrap();
+        assert!(bytes.len() < 10_000);
+        let mut s = ByteStream::with_limits(Collect::default(), 1000, 100_000);
+        let r = bytes
+            .chunks(256)
+            .try_for_each(|c| s.write(c))
+            .and_then(|_| s.finish().map(|_| ()));
+        assert!(r.is_err());
+        let mut s = ByteStream::with_limits(Collect::default(), 1000, u64::MAX);
+        bytes.chunks(256).try_for_each(|c| s.write(c)).unwrap();
+        let out = s.finish().unwrap();
+        assert_eq!((out.events.len(), out.oversized), (0, 1));
+    }
     #[test]
     fn container_forms() {
         let object = br#"{"systemTraceEvents":"big \" ] string","metadata":{"source":"DevTools"},

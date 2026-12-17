@@ -184,6 +184,41 @@ describe('chrome trace', () => {
     assert.throws(() => model.callTree(noSamples.id));
   });
 
+  it('aggregates narrow boxes; getThreadLocations; open-ended call trees', () => {
+    const main = info.defaultThreadId;
+    const t = model.getTrack({ threadId: main, start: 0, end: info.duration, minWidth: info.duration / 100 });
+    checkTrack(t);
+    const runs = [...t.flags.keys()].filter(i => t.flags[i] & 8);
+    assert.ok(runs.length > 0);
+    for (const i of runs) {
+      assert.ok(t.boxId[i] >= 0x80000000);
+      assert.equal(t.kind[i], BoxKind.Event);
+      assert.match(t.names[t.nameIndex[i]], /^\(\d+ (events|JS frames)\)$/);
+    }
+    const d = model.getTrackBoxDetails(main, t.boxId[runs[0]]);
+    assert.equal(d.boxId, t.boxId[runs[0]]);
+    assert.equal(d.start, t.x1[runs[0]]);
+    assert.ok(d.args.length >= 2);
+    const locations = model.getThreadLocations(main);
+    assert.ok(locations.lineNumber instanceof Int32Array);
+    assert.deepEqual(locations.functionName, model.getCallTreeInfo(main).locations.functionName);
+    const noSamples = info.threads.find(x => !x.hasSamples);
+    assert.equal(model.getThreadLocations(noSamples.id).functionName.length, 0);
+    const open = model.getCallTreeInfo(main, undefined, info.duration / 2);
+    assert.ok(Number.isFinite(open.total) && open.total > 0);
+    assert.equal(open.total, model.getCallTreeInfo(main, 0, info.duration / 2).total);
+    assert.ok(Number.isFinite(model.getCallTreeInfo(main, info.duration / 2, undefined).total));
+    // CPU flame aggregates use the same id bit and an `aggregate` mask.
+    const tree = model.callTree(main);
+    const ct = tree.getInfo();
+    const f = tree.getFlame({ mode: 0, start: 0, end: ct.total, minWidth: ct.total / 50 });
+    assert.ok(f.aggregate instanceof Uint8Array && f.aggregate.length === f.x1.length);
+    const k = f.aggregate.indexOf(1);
+    assert.ok(k >= 0 && f.boxId[k] >= 0x80000000);
+    assert.equal(tree.getFlameBoxDetails(0, f.boxId[k]), null);
+    tree.free();
+  });
+
   it('setFilter flags matches per handle', () => {
     const main = info.defaultThreadId;
     const other = model.share();

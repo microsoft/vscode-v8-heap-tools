@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use v8_profile_parser::trace as model;
 use wasm_bindgen::prelude::*;
 
-use crate::call_tree::{location_mask, CallTreeModel};
+use crate::call_tree::{location_mask, locations_to_js, CallTreeModel};
 use crate::query::{check_js_query_depth, Query, QueryExpr, QueryTarget};
 
 fn to_js<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsError> {
@@ -264,6 +264,16 @@ impl TraceModel {
         end: Option<f64>,
     ) -> Result<JsValue, JsError> {
         self.call_tree(thread_id, start, end)?.get_info()
+    }
+
+    /// `ILocationTable` of the thread's call tree (empty for threads without
+    /// samples), to resolve JS frame `locationId`s without a selection.
+    #[wasm_bindgen(js_name = getThreadLocations)]
+    pub fn get_thread_locations(&self, thread_id: u32) -> Result<JsValue, JsError> {
+        match self.inner.thread_locations(thread_id).map_err(err)? {
+            Some(t) => locations_to_js(t),
+            None => locations_to_js(&Default::default()),
+        }
     }
 
     /// Flags boxes whose event name, or (for JS frames) location, matches the

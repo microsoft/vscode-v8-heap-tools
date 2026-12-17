@@ -54,6 +54,12 @@ const zoomMs = median(() =>
   model.getTrack({ threadId: thread, start: end / 3, end: end / 3 + end / 50, minWidth: end / 50 / 2000 }),
 );
 const [, summaryMs] = time(() => model.getSummary(0, end));
+let summaryWorstMs = 0;
+for (let i = 0; i < 20; i++) {
+  const a = Math.random() * end;
+  const b = a + Math.random() * (end - a);
+  summaryWorstMs = Math.max(summaryWorstMs, time(() => model.getSummary(a, b))[1], time(() => model.getSummary(a, b, thread))[1]);
+}
 const [, activityMs] = time(() => model.getActivity(thread, 0, end, 1000));
 let n = 0;
 const rangeTreeMs = median(() => {
@@ -80,6 +86,7 @@ console.log(
     zoomTrackMs: zoomMs,
     summaryAllMs: summaryMs,
     summaryMainMs: median(() => model.getSummary(0, end, thread)),
+    summaryWorstMs,
     activityMs,
     rangeCallTreeMs: rangeTreeMs,
     fullCallTreeMs: fullTreeMs,

@@ -511,9 +511,102 @@ fn call_trees_match_samples_and_ranges() {
         .unwrap();
     assert!(h1.filter().is_some() && h2.filter().is_none());
     assert!(m.call_tree(main, Some(5.0), Some(5.0)).is_err());
+    // Open and out-of-range bounds are clamped to the profile's samples.
+    let full_total = full.info().total;
+    let open_start = m.call_tree(main, None, Some(mid)).unwrap();
+    let open_end = m.call_tree(main, Some(mid), None).unwrap();
+    for t in [&open_start, &open_end, &whole] {
+        let i = t.info();
+        assert!(i.total.is_finite() && i.total > 0.0, "{i:?}");
+        assert!(i.start_time.unwrap().is_finite() && i.end_time.unwrap().is_finite());
+        assert!(i.total <= full_total + 1.0, "{} vs {full_total}", i.total);
+    }
+    assert!(approx(open_start.info().total, a.info().total, 1e-9));
+    assert!(approx(open_end.info().total, b.info().total, 1e-9));
+    assert!(approx(
+        stats(&open_start, fib_loc),
+        stats(&a, fib_loc),
+        1e-9
+    ));
+    let mut huge = m.call_tree(main, Some(-1e12), Some(1e12)).unwrap();
+    assert!(approx(huge.info().total, whole.info().total, 1e-9));
+    assert!(whole.info().total > 0.95 * full_total);
+    let self_sum: f64 = huge
+        .children(TreeView::BottomUp, None, SortBy::SelfValue, 0, usize::MAX)
+        .unwrap()
+        .rows
+        .iter()
+        .map(|r| r.self_value)
+        .sum();
+    assert!(approx(self_sum, huge.info().total, 1e-6), "{self_sum}");
+    // A range without samples is an empty call tree.
+    let after = m
+        .call_tree(main, Some(info.duration + 1e6), Some(info.duration + 2e6))
+        .unwrap();
+    assert_eq!(after.info().total, 0.0);
+    assert_eq!(after.info().sample_count, 0);
+    let before = m.call_tree(main, Some(-2e6), Some(-1e6)).unwrap();
+    assert_eq!(before.info().total, 0.0);
     let no_samples = info.threads.iter().find(|t| !t.has_samples).unwrap();
     assert!(m.call_tree(no_samples.id, None, None).is_err());
     full.set_filter(None).unwrap();
+}
+
+/// LOD invariants with aggregation: wide boxes appear as themselves; runs of
+/// narrow boxes become aggregate boxes that resolve to a summary; items don't
+/// overlap within a depth; depth-0 coverage is at least the full coverage.
+fn check_aggregated_lod(m: &TraceModel, thread: u32, all: &TrackBoxes, min_width: f64) {
+    let lod = m
+        .track(&TrackQuery {
+            thread_id: thread,
+            start: 0.0,
+            end: f64::INFINITY,
+            min_width,
+        })
+        .unwrap();
+    let wide = |b: &TrackBoxes| -> Vec<u32> {
+        (0..b.x1.len())
+            .filter(|&i| b.x2[i] - b.x1[i] >= min_width && b.flags[i] & FLAG_AGGREGATE == 0)
+            .map(|i| b.box_id[i])
+            .collect()
+    };
+    assert_eq!(wide(all), wide(&lod));
+    let mut runs = 0;
+    for i in 0..lod.x1.len() {
+        if i > 0 && lod.depth[i] == lod.depth[i - 1] {
+            assert!(lod.x1[i] >= lod.x2[i - 1], "overlap at {i}");
+        }
+        assert!(i == 0 || lod.depth[i] >= lod.depth[i - 1]);
+        let aggregate = lod.flags[i] & FLAG_AGGREGATE != 0;
+        assert_eq!(aggregate, lod.box_id[i] & AGGREGATE_ID_BIT != 0);
+        if !aggregate {
+            continue;
+        }
+        runs += 1;
+        let name = &lod.names[lod.name_index[i] as usize];
+        assert!(
+            name.ends_with(" events)") || name.ends_with(" JS frames)"),
+            "{name}"
+        );
+        assert_eq!(lod.kind[i], KIND_EVENT);
+        assert_eq!(lod.location_id[i], u32::MAX);
+        let d = m.track_box_details(thread, lod.box_id[i]).unwrap().unwrap();
+        assert_eq!(&d.name, name);
+        assert_eq!(d.start, lod.x1[i]);
+        assert_eq!(d.duration, lod.x2[i] - lod.x1[i]);
+        assert_eq!(d.depth, lod.depth[i] as u32);
+        assert_eq!(d.stack.len(), d.depth as usize + 1);
+        assert_eq!(d.stack.last().unwrap().box_id, lod.box_id[i]);
+        assert!(d.args.as_ref().is_some_and(|a| a.len() >= 2));
+    }
+    assert!(runs > 0, "expected aggregates at min width {min_width}");
+    let cover = |b: &TrackBoxes| -> f64 {
+        (0..b.x1.len())
+            .filter(|&i| b.depth[i] == 0)
+            .map(|i| b.x2[i] - b.x1[i])
+            .sum()
+    };
+    assert!(cover(&lod) >= cover(all) - 1e-6);
 }
 
 #[test]
@@ -531,7 +624,9 @@ fn track_lod_and_filter() {
         })
         .unwrap();
     assert!(lod.x1.len() < all.x1.len());
-    assert!((0..lod.x1.len()).all(|i| lod.x2[i] - lod.x1[i] >= info.duration / 2000.0));
+    check_aggregated_lod(&m, main, &all, info.duration / 2000.0);
+    // very coarse LOD: busy regions are still filled with aggregates
+    check_aggregated_lod(&m, main, &all, info.duration / 20.0);
     assert_eq!(lod.max_depth, all.max_depth);
     // name table is response-local and complete
     assert!(lod
@@ -874,4 +969,73 @@ fn devtools_parity() {
         })
         .count();
     assert_eq!(reflows as f64, num(r("/forcedReflows")));
+    // Layout shifts (the fixture's only shift had recent input, so none).
+    let shifts = markers(&m, MarkerKind::LayoutShift);
+    let dt_shifts = r("/layoutShifts").as_array().unwrap();
+    assert_eq!(shifts.len(), dt_shifts.len());
+    for (o, d) in shifts.iter().zip(dt_shifts) {
+        assert!(close(ours(o.ts), dt_min + num(&d["ts"])));
+        assert_eq!(o.score, Some(num(&d["score"])));
+    }
+}
+
+#[test]
+fn layout_shift_markers() {
+    let shift = |ts: u64, score: f64, recent: bool| {
+        format!(
+            r#"{{"name":"LayoutShift","cat":"loading","ph":"I","s":"t","pid":1,"tid":1,"ts":{ts},"args":{{"frame":"F","data":{{"had_recent_input":{recent},"score":{},"weighted_score_delta":{score}}}}}}}"#,
+            score * 2.0
+        )
+    };
+    let trace = format!(
+        r#"[{{"name":"thread_name","ph":"M","pid":1,"tid":1,"args":{{"name":"CrRendererMain"}}}},
+        {{"name":"RunTask","ph":"X","pid":1,"tid":1,"ts":1000,"dur":10}},{},{},{}]"#,
+        shift(1100, 0.25, false),
+        shift(1200, 0.5, true),
+        shift(1300, 0.125, false)
+    );
+    let m = TraceModel::parse(trace.as_bytes()).unwrap();
+    let shifts = markers(&m, MarkerKind::LayoutShift);
+    let got: Vec<(f64, Option<f64>)> = shifts.iter().map(|s| (s.ts, s.score)).collect();
+    assert_eq!(got, [(100.0, Some(0.25)), (300.0, Some(0.125))]);
+    assert!(shifts.iter().all(|s| s.thread_id == Some(0)));
+    assert_eq!(
+        serde_json::to_value(shifts[0]).unwrap()["kind"],
+        serde_json::json!(12)
+    );
+}
+
+#[test]
+fn unique_thread_labels() {
+    let m = chrome();
+    let labels: HashSet<&str> = m.info().threads.iter().map(|t| t.label.as_str()).collect();
+    assert_eq!(labels.len(), m.info().threads.len());
+    assert!(m
+        .info()
+        .threads
+        .iter()
+        .any(|t| t.label.starts_with("ThreadPoolForegroundWorker (tid ")));
+}
+
+#[test]
+fn thread_locations() {
+    let m = chrome();
+    let info = m.info();
+    let main = info.default_thread_id;
+    let table = m.thread_locations(main).unwrap().unwrap();
+    assert_eq!(
+        table.function_name,
+        m.call_tree(main, None, None)
+            .unwrap()
+            .locations()
+            .function_name
+    );
+    // every JS frame's locationId resolves
+    let b = all_boxes(&m, main);
+    assert!((0..b.x1.len())
+        .filter(|&i| b.kind[i] == KIND_FRAME)
+        .all(|i| (b.location_id[i] as usize) < table.len()));
+    let no_samples = info.threads.iter().find(|t| !t.has_samples).unwrap();
+    assert!(m.thread_locations(no_samples.id).unwrap().is_none());
+    assert!(m.thread_locations(9999).is_err());
 }

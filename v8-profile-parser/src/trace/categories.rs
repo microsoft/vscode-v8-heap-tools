@@ -23,6 +23,19 @@ pub enum TraceCategory {
 pub const CATEGORY_COUNT: usize = 9;
 
 impl TraceCategory {
+    /// All categories, indexed by their value.
+    pub const ALL: [TraceCategory; CATEGORY_COUNT] = [
+        TraceCategory::Scripting,
+        TraceCategory::Rendering,
+        TraceCategory::Painting,
+        TraceCategory::Loading,
+        TraceCategory::GC,
+        TraceCategory::System,
+        TraceCategory::GPU,
+        TraceCategory::Idle,
+        TraceCategory::Other,
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             TraceCategory::Scripting => "Scripting",

@@ -15,6 +15,7 @@ mod hierarchy;
 mod markers;
 mod samples;
 mod stream;
+mod summary;
 mod threads;
 
 use std::cell::RefCell;
@@ -24,19 +25,21 @@ use std::rc::Rc;
 use serde::Serialize;
 
 use crate::profile::NONE;
-use crate::{CallTreeModel, Error};
+use crate::{CallTreeModel, Error, LocationTable};
 
 pub use categories::{category_of, TraceCategory, CATEGORY_COUNT};
 pub use markers::{InteractionPhases, MarkerKind, TraceMarker};
 pub use threads::ThreadKind;
 
 use event::{Interner, Slice, TraceBuilder, NO_ARGS};
-use hierarchy::{empty_range, NameInfo, StackInfo, Track, KIND_JS_FRAME};
+use hierarchy::{empty_range, NameInfo, StackInfo, Track, TrackItem, KIND_JS_FRAME};
 pub use hierarchy::{
-    FLAG_LONG_TASK, FLAG_MATCH, FLAG_WARNING, KIND_EVENT, KIND_JS_FRAME as KIND_FRAME,
+    AGGREGATE_ID_BIT, FLAG_AGGREGATE, FLAG_LONG_TASK, FLAG_MATCH, FLAG_WARNING, KIND_EVENT,
+    KIND_JS_FRAME as KIND_FRAME,
 };
 use samples::ThreadProfile;
 use stream::ByteStream;
+use summary::SummaryIndex;
 use threads::MainFrame;
 
 /// Producer of the trace (protocol `ITraceInfo.source`).
@@ -103,6 +106,7 @@ pub struct TrackBoxes {
     /// locationId for JS frames, `u32::MAX` for events.
     pub location_id: Vec<u32>,
     pub box_id: Vec<u32>,
+    /// FLAG_LONG_TASK | FLAG_WARNING | FLAG_MATCH | FLAG_AGGREGATE.
     pub flags: Vec<u8>,
     pub max_depth: u32,
 }
@@ -188,15 +192,27 @@ const TOP_EVENTS: usize = 25;
 /// Most buckets an activity histogram may have.
 const MAX_BUCKETS: u32 = 100_000;
 
+struct RunSummary {
+    name: String,
+    x1: f64,
+    x2: f64,
+    category: TraceCategory,
+    flags: u8,
+    self_time: f64,
+}
+
 struct ThreadData {
     info: TraceThread,
     slices: Vec<Slice>,
     track: Track,
+    summary: SummaryIndex,
     profile: Option<ThreadProfile>,
 }
 
 struct TraceData {
     strings: Interner,
+    /// Category per interned event name.
+    name_categories: Vec<TraceCategory>,
     args: Interner,
     info: TraceInfo,
     /// By public thread id.
@@ -233,6 +249,7 @@ impl TraceParser {
         Ok(TraceModel {
             data: Rc::new(build(builder)),
             filter: None,
+            aggregates: RefCell::default(),
         })
     }
 }
@@ -242,6 +259,9 @@ impl TraceParser {
 pub struct TraceModel {
     data: Rc<TraceData>,
     filter: Option<TraceFilter>,
+    /// Aggregate boxes of the latest `track` query per thread:
+    /// (thread, aggregate box id) -> end index of the run.
+    aggregates: RefCell<HashMap<(u32, u32), u32>>,
 }
 
 impl std::fmt::Debug for TraceModel {
@@ -356,6 +376,7 @@ fn build(mut b: TraceBuilder) -> TraceData {
             ThreadData {
                 info,
                 slices,
+                summary: SummaryIndex::build(&track),
                 track,
                 profile,
             },
@@ -370,6 +391,17 @@ fn build(mut b: TraceBuilder) -> TraceData {
             .then(b.info.event_count.cmp(&a.info.event_count))
             .then(a.info.tid.total_cmp(&b.info.tid))
     });
+    // Unique labels: colliding ones (e.g. several ThreadPoolForegroundWorker)
+    // get their tid appended.
+    let mut label_counts: HashMap<String, u32> = HashMap::new();
+    for (_, t) in &threads {
+        *label_counts.entry(t.info.label.clone()).or_default() += 1;
+    }
+    for (_, t) in &mut threads {
+        if label_counts[&t.info.label] > 1 {
+            t.info.label = format!("{} (tid {})", t.info.label, t.info.tid);
+        }
+    }
     let mut raw_to_public = vec![None; thread_count];
     for (i, (raw, t)) in threads.iter_mut().enumerate() {
         t.info.id = i as u32;
@@ -432,6 +464,7 @@ fn build(mut b: TraceBuilder) -> TraceData {
                         ts: bx.x1,
                         dur: Some(bx.x2 - bx.x1),
                         thread_id: Some(t.info.id),
+                        score: None,
                         interaction: None,
                     });
                 }
@@ -481,6 +514,7 @@ fn build(mut b: TraceBuilder) -> TraceData {
         event_count: b.event_count as f64,
     };
     TraceData {
+        name_categories: names.iter().map(|n| n.category).collect(),
         strings: b.strings,
         args: b.args,
         info,
@@ -503,6 +537,7 @@ impl TraceModel {
         TraceModel {
             data: self.data.clone(),
             filter: None,
+            aggregates: RefCell::default(),
         }
     }
 
@@ -523,14 +558,18 @@ impl TraceModel {
     }
 
     fn box_name(&self, t: &ThreadData, b: &hierarchy::TrackBox) -> String {
-        if b.kind == KIND_JS_FRAME {
+        self.name_of(t, b.kind, b.name)
+    }
+
+    fn name_of(&self, t: &ThreadData, kind: u8, name: u32) -> String {
+        if kind == KIND_JS_FRAME {
             t.profile
                 .as_ref()
-                .and_then(|p| p.model.locations().function_name.get(b.name as usize))
+                .and_then(|p| p.model.locations().function_name.get(name as usize))
                 .cloned()
                 .unwrap_or_default()
         } else {
-            self.data.strings.get(b.name).to_string()
+            self.data.strings.get(name).to_string()
         }
     }
 
@@ -548,47 +587,109 @@ impl TraceModel {
         }
     }
 
-    /// Boxes of a thread's merged hierarchy overlapping the range, at least
-    /// `min_width` wide (children of narrower boxes are skipped).
+    /// Boxes of a thread's merged hierarchy overlapping the range: boxes at
+    /// least `min_width` wide, and runs of adjacent narrower boxes merged into
+    /// aggregate boxes ([`FLAG_AGGREGATE`]; children of both are skipped).
     pub fn track(&self, q: &TrackQuery) -> Result<TrackBoxes, Error> {
         let t = self.thread(q.thread_id)?;
-        let ids = t.track.query(q.start, q.end, q.min_width.max(0.0));
+        let items = t.track.query(q.start, q.end, q.min_width.max(0.0));
         let mut out = TrackBoxes {
             max_depth: t.track.max_depth(),
             ..Default::default()
         };
         let mut name_index: HashMap<(u8, u32), u32> = HashMap::new();
-        for (d, i) in ids {
-            let b = t.track.get(d, i);
-            let key = (b.kind, b.name);
-            let index = match name_index.get(&key) {
-                Some(&k) => k,
-                None => {
-                    let k = out.names.len() as u32;
-                    out.names.push(self.box_name(t, b));
-                    name_index.insert(key, k);
-                    k
+        let mut run_names: HashMap<String, u32> = HashMap::new();
+        let mut runs = self.aggregates.borrow_mut();
+        runs.retain(|&(thread, _), _| thread != q.thread_id);
+        for item in items {
+            match item {
+                TrackItem::Box(d, i) => {
+                    let b = t.track.get(d, i);
+                    let key = (b.kind, b.name);
+                    let index = *name_index.entry(key).or_insert_with(|| {
+                        out.names.push(self.box_name(t, b));
+                        out.names.len() as u32 - 1
+                    });
+                    out.x1.push(b.x1);
+                    out.x2.push(b.x2);
+                    out.depth.push(d as u16);
+                    out.kind.push(b.kind);
+                    out.category.push(b.category as u8);
+                    out.name_index.push(index);
+                    out.location_id.push(if b.kind == KIND_JS_FRAME {
+                        b.name
+                    } else {
+                        u32::MAX
+                    });
+                    out.box_id.push(t.track.id(d, i));
+                    let mut flags = b.flags;
+                    if self.matches(q.thread_id, b) {
+                        flags |= FLAG_MATCH;
+                    }
+                    out.flags.push(flags);
                 }
-            };
-            out.x1.push(b.x1);
-            out.x2.push(b.x2);
-            out.depth.push(d as u16);
-            out.kind.push(b.kind);
-            out.category.push(b.category as u8);
-            out.name_index.push(index);
-            out.location_id.push(if b.kind == KIND_JS_FRAME {
-                b.name
-            } else {
-                u32::MAX
-            });
-            out.box_id.push(t.track.id(d, i));
-            let mut flags = b.flags;
-            if self.matches(q.thread_id, b) {
-                flags |= FLAG_MATCH;
+                TrackItem::Run(d, lo, hi) => {
+                    let run = self.run_summary(q.thread_id, t, d, lo, hi);
+                    let index = *run_names.entry(run.name.clone()).or_insert_with(|| {
+                        out.names.push(run.name);
+                        out.names.len() as u32 - 1
+                    });
+                    let id = AGGREGATE_ID_BIT | t.track.id(d, lo);
+                    runs.insert((q.thread_id, id), hi as u32);
+                    out.x1.push(run.x1);
+                    out.x2.push(run.x2);
+                    out.depth.push(d as u16);
+                    out.kind.push(KIND_EVENT);
+                    out.category.push(run.category as u8);
+                    out.name_index.push(index);
+                    out.location_id.push(u32::MAX);
+                    out.box_id.push(id);
+                    out.flags.push(run.flags);
+                }
             }
-            out.flags.push(flags);
         }
         Ok(out)
+    }
+
+    /// Summary of the merged boxes `lo..hi` at depth `d`.
+    fn run_summary(
+        &self,
+        thread: u32,
+        t: &ThreadData,
+        d: usize,
+        lo: usize,
+        hi: usize,
+    ) -> RunSummary {
+        let level = &t.track.levels[d][lo..hi];
+        let mut by_category = [0.0; CATEGORY_COUNT];
+        let mut flags = FLAG_AGGREGATE;
+        let mut events = false;
+        let mut self_time = 0.0;
+        for b in level {
+            by_category[b.category as usize] += b.x2 - b.x1;
+            flags |= b.flags;
+            events |= b.kind == KIND_EVENT;
+            self_time += b.self_time.max(0.0);
+            if flags & FLAG_MATCH == 0 && self.matches(thread, b) {
+                flags |= FLAG_MATCH;
+            }
+        }
+        let category = (0..CATEGORY_COUNT)
+            .max_by(|&a, &b| by_category[a].total_cmp(&by_category[b]).then(b.cmp(&a)))
+            .map_or(TraceCategory::Other, |c| TraceCategory::ALL[c]);
+        let n = hi - lo;
+        RunSummary {
+            name: if events {
+                format!("({n} events)")
+            } else {
+                format!("({n} JS frames)")
+            },
+            x1: level[0].x1,
+            x2: level[n - 1].x2,
+            category,
+            flags,
+            self_time,
+        }
     }
 
     pub fn track_box_details(
@@ -597,6 +698,9 @@ impl TraceModel {
         box_id: u32,
     ) -> Result<Option<TrackBoxDetails>, Error> {
         let t = self.thread(thread_id)?;
+        if box_id & AGGREGATE_ID_BIT != 0 {
+            return Ok(self.run_details(thread_id, t, box_id));
+        }
         let Some((depth, index)) = t.track.locate(box_id) else {
             return Ok(None);
         };
@@ -658,6 +762,74 @@ impl TraceModel {
         }))
     }
 
+    /// Details of an aggregate box from the latest `track` query on the
+    /// thread: its extent, the parent stack, and the most common names (by
+    /// total duration) as args.
+    fn run_details(&self, thread_id: u32, t: &ThreadData, box_id: u32) -> Option<TrackBoxDetails> {
+        let hi = *self.aggregates.borrow().get(&(thread_id, box_id))? as usize;
+        let (depth, lo) = t.track.locate(box_id & !AGGREGATE_ID_BIT)?;
+        if hi <= lo || hi > t.track.levels[depth].len() {
+            return None;
+        }
+        let run = self.run_summary(thread_id, t, depth, lo, hi);
+        let mut stack: Vec<StackEntry> = if depth > 0 {
+            let parent = t.track.get(depth, lo).parent as usize;
+            t.track
+                .stack(depth - 1, parent)
+                .into_iter()
+                .map(|(d, i)| {
+                    let s = t.track.get(d, i);
+                    StackEntry {
+                        box_id: t.track.id(d, i),
+                        name: self.box_name(t, s),
+                        kind: s.kind,
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        stack.push(StackEntry {
+            box_id,
+            name: run.name.clone(),
+            kind: KIND_EVENT,
+        });
+        let mut by_name: HashMap<(u8, u32), (f64, u32)> = HashMap::new();
+        for b in &t.track.levels[depth][lo..hi] {
+            let e = by_name.entry((b.kind, b.name)).or_default();
+            e.0 += b.x2 - b.x1;
+            e.1 += 1;
+        }
+        let mut by_name: Vec<_> = by_name.into_iter().collect();
+        by_name.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0).then(a.0.cmp(&b.0)));
+        let mut args = vec![ArgPair {
+            key: "boxes".into(),
+            value: (hi - lo).to_string(),
+        }];
+        for &((kind, name), (total, count)) in by_name.iter().take(10) {
+            args.push(ArgPair {
+                key: self.name_of(t, kind, name),
+                value: format!("{count} × {}", format_ms(total)),
+            });
+        }
+        Some(TrackBoxDetails {
+            box_id,
+            thread_id,
+            kind: KIND_EVENT,
+            name: run.name,
+            category: run.category as u8,
+            start: run.x1,
+            duration: run.x2 - run.x1,
+            self_time: run.self_time,
+            depth: depth as u32,
+            trace_category: None,
+            args: Some(args),
+            location_id: None,
+            stack,
+            warning: None,
+        })
+    }
+
     fn warning(&self, t: &ThreadData, b: &hierarchy::TrackBox, duration: f64) -> Option<String> {
         if b.flags & FLAG_WARNING == 0 {
             return None;
@@ -708,54 +880,41 @@ impl TraceModel {
         let mut top: HashMap<(u8, u32, u32), (f64, u32)> = HashMap::new();
         for t in &threads {
             let tid = t.info.id;
-            t.track.self_times(start, end, &mut categories, |b, _| {
-                let key = (
-                    b.kind,
-                    if b.kind == KIND_JS_FRAME { tid } else { NONE },
-                    b.name,
-                );
-                top.entry(key).or_default().1 += 1;
-            });
-        }
-        // Self time per box within the range (clipped), for top events.
-        for t in &threads {
-            let tid = t.info.id;
-            let track = &t.track;
-            for (d, level) in track.levels.iter().enumerate() {
-                let first = level.partition_point(|b| b.x2 <= start);
-                for b in &level[first..] {
-                    if b.x1 >= end {
-                        break;
-                    }
-                    let clipped = b.x2.min(end) - b.x1.max(start);
-                    if clipped <= 0.0 {
-                        continue;
-                    }
-                    let key = (
-                        b.kind,
-                        if b.kind == KIND_JS_FRAME { tid } else { NONE },
-                        b.name,
-                    );
-                    top.entry(key).or_default().0 += clipped;
-                    if d > 0 {
-                        let p = &track.levels[d - 1][b.parent as usize];
-                        let pkey = (
-                            p.kind,
-                            if p.kind == KIND_JS_FRAME { tid } else { NONE },
-                            p.name,
-                        );
-                        top.entry(pkey).or_default().0 -= clipped;
-                    }
-                }
+            let mut thread_categories = [0.0; CATEGORY_COUNT];
+            t.summary
+                .range(&t.track, start, end, &mut |k, self_time, count| {
+                    let (kind, name) = summary::key_parts(k);
+                    let category = if kind == KIND_JS_FRAME {
+                        TraceCategory::Scripting
+                    } else {
+                        self.data
+                            .name_categories
+                            .get(name as usize)
+                            .copied()
+                            .unwrap_or(TraceCategory::System)
+                    };
+                    thread_categories[category as usize] += self_time;
+                    let e = top
+                        .entry((kind, if kind == KIND_JS_FRAME { tid } else { NONE }, name))
+                        .or_default();
+                    e.0 += self_time;
+                    e.1 += count;
+                });
+            if thread_id.is_some() {
+                // Idle = the part of the range (within the trace) that isn't busy.
+                let range = (end.min(self.data.info.duration) - start.max(0.0)).max(0.0);
+                let busy: f64 = thread_categories
+                    .iter()
+                    .enumerate()
+                    .filter(|&(c, _)| c != TraceCategory::Idle as usize)
+                    .map(|(_, v)| v)
+                    .sum();
+                let idle = &mut thread_categories[TraceCategory::Idle as usize];
+                *idle = idle.max(range - busy);
             }
-        }
-        if let Some(id) = thread_id {
-            // Idle = the part of the range (within the trace) that isn't busy.
-            let t = &self.data.threads[id as usize];
-            let range = (end.min(self.data.info.duration) - start.max(0.0)).max(0.0);
-            let busy = t.track.busy_in(start, end);
-            let idle = &mut categories[TraceCategory::Idle as usize];
-            *idle = idle.max(range - busy);
+            for (c, v) in categories.iter_mut().zip(thread_categories) {
+                *c += v;
+            }
         }
         let mut top_events: Vec<TopEvent> = top
             .into_iter()
@@ -897,6 +1056,16 @@ impl TraceModel {
         });
         self.filter = filter;
         count
+    }
+
+    /// The location table of a thread's full call tree (`None` for threads
+    /// without samples); JS frame `locationId`s index it.
+    pub fn thread_locations(&self, thread_id: u32) -> Result<Option<&LocationTable>, Error> {
+        Ok(self
+            .thread(thread_id)?
+            .profile
+            .as_ref()
+            .map(|p| p.model.locations()))
     }
 
     /// The full-range call tree of a thread with samples (for evaluating

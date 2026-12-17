@@ -26,7 +26,9 @@ mod views;
 use std::cell::OnceCell;
 use std::rc::Rc;
 
-pub use flame::{FlameBoxDetails, FlameBoxes, FlameMode, FlameQuery, StackFrameInfo};
+pub use flame::{
+    FlameBoxDetails, FlameBoxes, FlameMode, FlameQuery, StackFrameInfo, AGGREGATE_ID_BIT,
+};
 pub use locations::{Category, LocationTable, SourceLocation};
 pub use profile::ProfileKind;
 pub use stats::{AnnotationRow, CallerCalleeRow, LocationStats};

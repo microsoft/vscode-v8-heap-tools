@@ -32,6 +32,20 @@ pub const KIND_JS_FRAME: u8 = 1;
 pub const FLAG_LONG_TASK: u8 = 1;
 pub const FLAG_WARNING: u8 = 2;
 pub const FLAG_MATCH: u8 = 4;
+/// The box is a run of adjacent boxes each narrower than the query's
+/// `minWidth`, merged into one.
+pub const FLAG_AGGREGATE: u8 = 8;
+/// Set in the box ids of aggregate boxes (the rest is the first member's id).
+pub const AGGREGATE_ID_BIT: u32 = 1 << 31;
+
+/// An item of a track query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrackItem {
+    /// (depth, index)
+    Box(usize, usize),
+    /// Boxes `lo..hi` at a depth, merged: (depth, lo, hi).
+    Run(usize, usize, usize),
+}
 
 /// DevTools `LONG_MAIN_THREAD_TASK_THRESHOLD` (µs).
 pub const LONG_TASK_US: f64 = 50_000.0;
@@ -505,39 +519,62 @@ impl Track {
         (lo, hi)
     }
 
-    /// Box (depth, index) pairs overlapping `[start, end)` and at least
-    /// `min_width` wide, by (depth, x1); children of narrower boxes are
-    /// skipped.
-    pub fn query(&self, start: f64, end: f64, min_width: f64) -> Vec<(usize, usize)> {
+    /// Items overlapping `[start, end)`, by (depth, x1): boxes at least
+    /// `min_width` wide, and runs of adjacent narrower boxes (less than
+    /// `min_width` apart, under the same parent) merged into one item so busy
+    /// regions stay filled. A run of one box is returned as that box.
+    /// Children of narrow boxes and runs are skipped (they're narrower still).
+    pub fn query(&self, start: f64, end: f64, min_width: f64) -> Vec<TrackItem> {
         let mut out = Vec::new();
         if self.levels.is_empty() || empty_range(start, end) {
             return out;
         }
-        let scan = |d: usize, lo: usize, hi: usize, out: &mut Vec<usize>| {
-            let range = &self.levels[d][lo..hi];
-            let first = range.partition_point(|b| b.x2 <= start);
-            for (k, b) in range.iter().enumerate().skip(first) {
-                if b.x1 >= end {
-                    break;
+        let scan =
+            |d: usize, lo: usize, hi: usize, out: &mut Vec<TrackItem>, wide: &mut Vec<usize>| {
+                let range = &self.levels[d][lo..hi];
+                let first = range.partition_point(|b| b.x2 <= start);
+                // (first index, end index, x2) of the current run of narrow boxes
+                let mut run: Option<(usize, usize, f64)> = None;
+                let flush = |run: Option<(usize, usize, f64)>, out: &mut Vec<TrackItem>| {
+                    if let Some((s, e, _)) = run {
+                        out.push(if e - s == 1 {
+                            TrackItem::Box(d, s)
+                        } else {
+                            TrackItem::Run(d, s, e)
+                        });
+                    }
+                };
+                for (k, b) in range.iter().enumerate().skip(first) {
+                    if b.x1 >= end {
+                        break;
+                    }
+                    let i = lo + k;
+                    if b.x2 - b.x1 >= min_width {
+                        flush(run.take(), out);
+                        out.push(TrackItem::Box(d, i));
+                        wide.push(i);
+                    } else {
+                        run = match run {
+                            Some((s, _, x2)) if b.x1 - x2 < min_width => Some((s, i + 1, b.x2)),
+                            other => {
+                                flush(other, out);
+                                Some((i, i + 1, b.x2))
+                            }
+                        };
+                    }
                 }
-                if b.x2 - b.x1 >= min_width {
-                    out.push(lo + k);
-                }
-            }
-        };
+                flush(run, out);
+            };
         let mut level = Vec::new();
-        scan(0, 0, self.levels[0].len(), &mut level);
+        scan(0, 0, self.levels[0].len(), &mut out, &mut level);
         let mut next = Vec::new();
         let mut d = 0;
-        while !level.is_empty() {
+        while !level.is_empty() && d + 1 < self.levels.len() {
             next.clear();
-            if d + 1 < self.levels.len() {
-                for &i in &level {
-                    let (lo, hi) = self.children(d, i);
-                    scan(d + 1, lo, hi, &mut next);
-                }
+            for &i in &level {
+                let (lo, hi) = self.children(d, i);
+                scan(d + 1, lo, hi, &mut out, &mut next);
             }
-            out.extend(level.iter().map(|&i| (d, i)));
             std::mem::swap(&mut level, &mut next);
             d += 1;
         }
@@ -555,49 +592,6 @@ impl Track {
         }
         out.reverse();
         out
-    }
-
-    /// Adds the self time within `[start, end)` per category to `out`, and per
-    /// box (with its category) to `per_box`.
-    pub fn self_times(
-        &self,
-        start: f64,
-        end: f64,
-        out: &mut [f64; CATEGORY_COUNT],
-        mut per_box: impl FnMut(&TrackBox, f64),
-    ) {
-        if empty_range(start, end) {
-            return;
-        }
-        for (d, level) in self.levels.iter().enumerate() {
-            let first = level.partition_point(|b| b.x2 <= start);
-            for b in &level[first..] {
-                if b.x1 >= end {
-                    break;
-                }
-                let clipped = b.x2.min(end) - b.x1.max(start);
-                if clipped <= 0.0 {
-                    continue;
-                }
-                out[b.category as usize] += clipped;
-                per_box(b, clipped);
-                if d > 0 {
-                    let p = &self.levels[d - 1][b.parent as usize];
-                    out[p.category as usize] -= clipped;
-                }
-            }
-        }
-    }
-
-    /// Busy time (non-idle) within `[start, end)`.
-    pub fn busy_in(&self, start: f64, end: f64) -> f64 {
-        let mut cats = [0.0; CATEGORY_COUNT];
-        self.self_times(start, end, &mut cats, |_, _| {});
-        cats.iter()
-            .enumerate()
-            .filter(|&(c, _)| c != TraceCategory::Idle as usize)
-            .map(|(_, v)| v)
-            .sum()
     }
 
     /// Per-bucket self time per category: `values[bucket * CATEGORY_COUNT + category]` (µs).

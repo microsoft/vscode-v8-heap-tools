@@ -76,15 +76,21 @@ impl ThreadProfile {
     }
 
     /// A call tree restricted to samples in `[start, end)` (µs relative to the
-    /// trace start). The sample in progress at `start` is included, clipped.
+    /// trace start). The bounds are clamped to the profile's samples (first
+    /// sample to profile end), so open or out-of-range bounds don't inflate
+    /// the total; the sample in progress at `start` is included, clipped. A
+    /// range without samples gives an empty call tree.
     pub fn range_model(&self, start: f64, end: f64, origin: f64) -> Result<CallTreeModel, Error> {
         let profile_end = self.raw.end_time - origin;
+        let first_sample = self.times.first().copied().unwrap_or(profile_end);
+        let start = start.max(first_sample).min(profile_end);
+        let end = end.min(profile_end).max(start);
         // End of sample i: the next sample, or the profile end for the last.
         let sample_end = |i: usize| self.times.get(i + 1).copied().unwrap_or(profile_end);
         let mut ids = Vec::new();
         let mut times = Vec::new();
         let first = self.times.partition_point(|&t| t < start);
-        if first > 0 && sample_end(first - 1) > start {
+        if first > 0 && end > start && sample_end(first - 1) > start {
             ids.push(self.ids[first - 1]);
             times.push(start);
         }

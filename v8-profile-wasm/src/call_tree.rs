@@ -94,7 +94,7 @@ struct MatchCount {
     match_count: usize,
 }
 
-fn locations_to_js(t: &LocationTable) -> Result<JsValue, JsError> {
+pub(crate) fn locations_to_js(t: &LocationTable) -> Result<JsValue, JsError> {
     let obj = Object::new();
     set(&obj, "functionName", &to_js(&t.function_name)?)?;
     set(&obj, "url", &to_js(&t.url)?)?;
@@ -291,6 +291,9 @@ impl CallTreeModel {
         set(&obj, "boxId", &Uint32Array::from(&f.box_id[..]))?;
         if let Some(m) = &f.matches {
             set(&obj, "matches", &Uint8Array::from(&m[..]))?;
+        }
+        if let Some(a) = &f.aggregate {
+            set(&obj, "aggregate", &Uint8Array::from(&a[..]))?;
         }
         set(&obj, "maxDepth", &JsValue::from_f64(f.max_depth as f64))?;
         set(&obj, "total", &JsValue::from_f64(f.total))?;

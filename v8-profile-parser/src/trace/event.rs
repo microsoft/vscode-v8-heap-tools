@@ -251,6 +251,10 @@ pub(crate) enum MarkKind {
     TimeStamp {
         message: String,
     },
+    /// A layout shift without recent input, with its weighted score.
+    LayoutShift {
+        score: f64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -362,6 +366,12 @@ struct PageLoadData {
     is_main_frame: Option<bool>,
     #[serde(default)]
     message: Option<String>,
+    #[serde(default, rename = "had_recent_input")]
+    had_recent_input: Option<bool>,
+    #[serde(default, rename = "weighted_score_delta")]
+    weighted_score_delta: Option<Num>,
+    #[serde(default)]
+    score: Option<Num>,
 }
 
 #[derive(Deserialize, Default)]
@@ -660,6 +670,7 @@ impl TraceBuilder {
                     | "MarkDOMContent"
                     | "MarkLoad"
                     | "TimeStamp"
+                    | "LayoutShift"
             );
         if !interesting {
             return;
@@ -682,6 +693,15 @@ impl TraceBuilder {
             "TimeStamp" => MarkKind::TimeStamp {
                 message: data.message.clone().unwrap_or_default(),
             },
+            "LayoutShift" => {
+                if data.had_recent_input == Some(true) {
+                    return;
+                }
+                match data.weighted_score_delta.or(data.score) {
+                    Some(s) if s.0.is_finite() => MarkKind::LayoutShift { score: s.0 },
+                    _ => return,
+                }
+            }
             _ if user_timing && !matches!(e.ph.as_ref(), "n") => {
                 if IGNORED_USER_TIMING.contains(&name) {
                     return;
@@ -855,6 +875,10 @@ struct Metadata {
 }
 
 impl Sink for TraceBuilder {
+    fn oversized_event(&mut self) {
+        self.skipped_events += 1;
+    }
+
     fn event(&mut self, json: &[u8]) -> Result<(), Error> {
         match serde_json::from_slice::<RawEvent>(json) {
             Ok(e) => self.ingest(e),

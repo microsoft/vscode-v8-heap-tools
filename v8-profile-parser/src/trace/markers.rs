@@ -25,6 +25,7 @@ pub enum MarkerKind {
     Interaction = 9,
     LongTask = 10,
     Other = 11,
+    LayoutShift = 12,
 }
 
 /// Protocol `ITraceMarker.interaction`.
@@ -51,6 +52,9 @@ pub struct TraceMarker {
     pub dur: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<u32>,
+    /// Layout shifts: the shift score (DevTools `weighted_score_delta`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interaction: Option<InteractionPhases>,
 }
@@ -124,6 +128,7 @@ pub(crate) fn build(input: &MarkerInput) -> Vec<TraceMarker> {
             ts: rel(ts),
             dur,
             thread_id: (input.thread_id)(thread),
+            score: None,
             interaction,
         })
     };
@@ -352,6 +357,21 @@ pub(crate) fn build(input: &MarkerInput) -> Vec<TraceMarker> {
                 presentation_delay: it.end - pe,
             }),
         );
+    }
+    // Layout shifts without recent input (DevTools LayoutShiftsHandler).
+    for m in input.marks {
+        if let MarkKind::LayoutShift { score } = m.kind {
+            markers.push(TraceMarker {
+                id: 0,
+                kind: MarkerKind::LayoutShift,
+                name: "Layout shift".into(),
+                ts: m.ts - input.origin,
+                dur: None,
+                thread_id: (input.thread_id)(m.thread),
+                score: Some(score),
+                interaction: None,
+            });
+        }
     }
     markers
 }

@@ -201,6 +201,10 @@ const measures = parsed.UserTimings.performanceMeasures.map(e => ({ name: e.name
 const marks = parsed.UserTimings.performanceMarks.map(e => ({ name: e.name, ts: rel(e.ts) }));
 const longTasks = [...(parsed.Warnings.perWarning.get('LONG_TASK') ?? [])].map(e => ({ ts: rel(e.ts), dur: e.dur }));
 const forcedReflows = (parsed.Warnings.perWarning.get('FORCED_REFLOW') ?? []).length;
+const layoutShifts = (parsed.LayoutShifts.clusters ?? []).flatMap(c => c.events).map(e => ({
+  ts: rel(e.ts),
+  score: e.args.data.weighted_score_delta,
+}));
 const profileCalls = main ? main.thread.entries.filter(e => e.name === 'ProfileCall').length : 0;
 
 const result = {
@@ -215,6 +219,7 @@ const result = {
   marks,
   longTasks,
   forcedReflows,
+  layoutShifts,
 };
 const out = JSON.stringify(result, null, 2);
 if (output) {

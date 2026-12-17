@@ -543,12 +543,40 @@ fn flame_lod_and_range_queries() {
             })
             .unwrap();
         assert!(lod.x1.len() <= all.x1.len());
-        assert!((0..lod.x1.len()).all(|i| lod.x2[i] - lod.x1[i] >= total / 2000.0));
-        // every wide box from the full set is present in the LOD set
-        let wide = (0..all.x1.len())
+        // Every wide box from the full set is present in the LOD set as
+        // itself; everything else is a narrow box or an aggregate run, which
+        // never overlap each other within a depth.
+        let wide: Vec<u32> = (0..all.x1.len())
             .filter(|&i| all.x2[i] - all.x1[i] >= total / 2000.0)
-            .count();
-        assert_eq!(wide, lod.x1.len());
+            .map(|i| all.box_id[i])
+            .collect();
+        let lod_wide: Vec<u32> = (0..lod.x1.len())
+            .filter(|&i| {
+                lod.x2[i] - lod.x1[i] >= total / 2000.0 && lod.box_id[i] & AGGREGATE_ID_BIT == 0
+            })
+            .map(|i| lod.box_id[i])
+            .collect();
+        assert_eq!(wide, lod_wide);
+        let aggregate = lod.aggregate.clone().unwrap_or_default();
+        for i in 0..lod.x1.len() {
+            let is_run = lod.box_id[i] & AGGREGATE_ID_BIT != 0;
+            assert_eq!(aggregate.get(i).copied().unwrap_or(0) == 1, is_run);
+            if is_run {
+                assert!(m.flame_box_details(mode, lod.box_id[i]).unwrap().is_none());
+            }
+            if i > 0 && lod.depth[i] == lod.depth[i - 1] {
+                assert!(lod.x1[i] >= lod.x2[i - 1] - 1e-6);
+            }
+        }
+        // Merging keeps busy regions filled: at depth 0 the LOD set covers at
+        // least what the full set does (runs also span their small gaps).
+        let cover = |f: &FlameBoxes| -> f64 {
+            (0..f.x1.len())
+                .filter(|&i| f.depth[i] == 0)
+                .map(|i| f.x2[i] - f.x1[i])
+                .sum()
+        };
+        assert!(cover(&lod) >= cover(&all) - 1e-6 * total.max(1.0));
         let (s, e) = (total * 0.25, total * 0.5);
         let range = m
             .flame(&FlameQuery {
