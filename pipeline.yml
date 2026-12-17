@@ -67,6 +67,9 @@ extends:
           - script: cargo install wasm-bindgen-cli --version 0.2.130 --locked
             displayName: 🦀 Install wasm-bindgen-cli
 
+          - script: cd .. && cargo fmt --all -- --check
+            displayName: 🧹 Check Rust formatting
+
           - script: cd .. && cargo test --workspace
             displayName: 🦀 Test
 
