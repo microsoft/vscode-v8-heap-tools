@@ -169,6 +169,13 @@ pub struct CallTreeModel {
     inner: parser::CallTreeModel,
 }
 
+impl CallTreeModel {
+    /// Wraps a model handle created elsewhere (e.g. a trace thread's call tree).
+    pub(crate) fn from_inner(inner: parser::CallTreeModel) -> Self {
+        CallTreeModel { inner }
+    }
+}
+
 #[wasm_bindgen]
 impl CallTreeModel {
     #[wasm_bindgen(js_name = fromCpuProfile)]

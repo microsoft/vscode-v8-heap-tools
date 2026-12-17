@@ -207,7 +207,7 @@ pub(crate) struct RawHeapProfile<'a> {
     pub vscode: Option<RawVscode<'a>>,
 }
 /// The `$vscode` annotations added by js-debug.
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawVscode<'a> {
     #[serde(default)]
@@ -216,7 +216,7 @@ pub(crate) struct RawVscode<'a> {
     pub locations: Vec<RawAnnotationLocation<'a>>,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawAnnotationLocation<'a> {
     #[serde(borrow)]
@@ -226,7 +226,7 @@ pub(crate) struct RawAnnotationLocation<'a> {
 }
 
 /// A DAP source location. Line and column are 1-based.
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawSourceLocation {
     #[serde(default)]
@@ -237,7 +237,7 @@ pub(crate) struct RawSourceLocation {
     pub source: RawSource,
 }
 
-#[derive(Deserialize, Debug, Default)]
+#[derive(Deserialize, Debug, Default, Clone)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RawSource {
     #[serde(default)]

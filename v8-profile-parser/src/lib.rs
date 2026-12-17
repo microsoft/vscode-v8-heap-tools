@@ -20,9 +20,11 @@ mod parse;
 pub mod path;
 mod profile;
 mod stats;
+pub mod trace;
 mod views;
 
 use std::cell::OnceCell;
+use std::rc::Rc;
 
 pub use flame::{FlameBoxDetails, FlameBoxes, FlameMode, FlameQuery, StackFrameInfo};
 pub use locations::{Category, LocationTable, SourceLocation};
@@ -111,23 +113,28 @@ impl HeapProfileParser {
     }
 }
 /// A parsed profile plus lazily built views and indices.
+///
+/// The profile and its immutable indices are reference counted:
+/// [`share`](Self::share) makes another handle on the same data with its own
+/// view state (filter, expanded bottom-up rows), e.g. one per client. Handles
+/// are not `Send`.
 #[derive(Debug)]
 pub struct CallTreeModel {
-    profile: Profile,
+    profile: Rc<Profile>,
     views: Views,
-    chronological: OnceCell<FlameGraph>,
-    left_heavy: OnceCell<FlameGraph>,
-    basenames: OnceCell<BasenameIndex>,
+    chronological: Rc<OnceCell<FlameGraph>>,
+    left_heavy: Rc<OnceCell<FlameGraph>>,
+    basenames: Rc<OnceCell<BasenameIndex>>,
 }
 
 impl CallTreeModel {
-    fn new(profile: Profile) -> Self {
+    pub(crate) fn new(profile: Profile) -> Self {
         let model = CallTreeModel {
-            profile,
+            profile: Rc::new(profile),
             views: Views::default(),
-            chronological: OnceCell::new(),
-            left_heavy: OnceCell::new(),
-            basenames: OnceCell::new(),
+            chronological: Rc::default(),
+            left_heavy: Rc::default(),
+            basenames: Rc::default(),
         };
         // The merged top-down tree is O(nodes) and backs the top-down view,
         // filtering and the left-heavy flame; build it (and the name order)
@@ -135,6 +142,22 @@ impl CallTreeModel {
         // view is expanded lazily.
         model.views.prepare(&model.profile);
         model
+    }
+
+    pub(crate) fn profile(&self) -> &Profile {
+        &self.profile
+    }
+
+    /// Another handle on the same profile data, with fresh view state (no
+    /// filter, nothing expanded). Cheap: nothing is copied or rebuilt.
+    pub fn share(&self) -> CallTreeModel {
+        CallTreeModel {
+            profile: self.profile.clone(),
+            views: self.views.share(&self.profile),
+            chronological: self.chronological.clone(),
+            left_heavy: self.left_heavy.clone(),
+            basenames: self.basenames.clone(),
+        }
     }
 
     /// Parses a `.cpuprofile` (CDP `Profiler.Profile`).

@@ -7,3 +7,4 @@ fixtures/medium.heapsnapshot
 fixtures/tsc-large.cpuprofile
 fixtures/large.*
 fixtures/huge.*
+fixtures/huge-trace.*

@@ -1,0 +1,173 @@
+{
+  "traceBounds": {
+    "min": 227399623985,
+    "range": 2540741
+  },
+  "mainFrameURL": "http://127.0.0.1:59200/",
+  "mainThread": {
+    "pid": 12392,
+    "tid": 59680,
+    "entries": 7037,
+    "profileCalls": 1894
+  },
+  "mainThreadBusy": 839299,
+  "mainThreadCategories": {
+    "other": 124913,
+    "loading": 660,
+    "rendering": 93386,
+    "scripting": 584180,
+    "painting": 35976,
+    "messaging": 184,
+    "experience": 0
+  },
+  "pageLoadMarkers": [
+    {
+      "name": "navigationStart",
+      "ts": 2982
+    },
+    {
+      "name": "firstContentfulPaint",
+      "ts": 76517
+    },
+    {
+      "name": "firstPaint",
+      "ts": 76517
+    },
+    {
+      "name": "largestContentfulPaint::Candidate",
+      "ts": 76517
+    },
+    {
+      "name": "MarkDOMContent",
+      "ts": 79236
+    },
+    {
+      "name": "MarkLoad",
+      "ts": 80677
+    }
+  ],
+  "interactions": [
+    {
+      "type": "pointerdown",
+      "ts": 399564,
+      "dur": 91193,
+      "inputDelay": 1547,
+      "processingDuration": 83526,
+      "presentationDelay": 6120
+    },
+    {
+      "type": "pointerdown",
+      "ts": 941227,
+      "dur": 9151,
+      "inputDelay": 1178,
+      "processingDuration": 9,
+      "presentationDelay": 7964
+    },
+    {
+      "type": "click",
+      "ts": 944466,
+      "dur": 89810,
+      "inputDelay": 1467,
+      "processingDuration": 80934,
+      "presentationDelay": 7409
+    },
+    {
+      "type": "pointerdown",
+      "ts": 1249735,
+      "dur": 32734,
+      "inputDelay": 1119,
+      "processingDuration": 3408,
+      "presentationDelay": 28207
+    },
+    {
+      "type": "keydown",
+      "ts": 1384456,
+      "dur": 48008,
+      "inputDelay": 911,
+      "processingDuration": 25669,
+      "presentationDelay": 21428
+    },
+    {
+      "type": "keyup",
+      "ts": 1427450,
+      "dur": 22037,
+      "inputDelay": 1859,
+      "processingDuration": 24,
+      "presentationDelay": 20154
+    },
+    {
+      "type": "keydown",
+      "ts": 1561917,
+      "dur": 44022,
+      "inputDelay": 566,
+      "processingDuration": 25326,
+      "presentationDelay": 18130
+    },
+    {
+      "type": "keyup",
+      "ts": 1601878,
+      "dur": 1224,
+      "inputDelay": 1157,
+      "processingDuration": 27,
+      "presentationDelay": 40
+    },
+    {
+      "type": "keydown",
+      "ts": 1725411,
+      "dur": 40045,
+      "inputDelay": 385,
+      "processingDuration": 25453,
+      "presentationDelay": 14207
+    }
+  ],
+  "measures": [
+    {
+      "name": "fib(27)",
+      "ts": 139030,
+      "dur": 5525
+    },
+    {
+      "name": "thrash",
+      "ts": 377081,
+      "dur": 5000
+    },
+    {
+      "name": "long task",
+      "ts": 679033,
+      "dur": 259936
+    }
+  ],
+  "marks": [
+    {
+      "name": "app-start",
+      "ts": 76753
+    },
+    {
+      "name": "fib-start",
+      "ts": 139030
+    },
+    {
+      "name": "fib-end",
+      "ts": 144555
+    },
+    {
+      "name": "long-task-start",
+      "ts": 679033
+    }
+  ],
+  "longTasks": [
+    {
+      "ts": 402854,
+      "dur": 82136
+    },
+    {
+      "ts": 678853,
+      "dur": 260343
+    },
+    {
+      "ts": 945684,
+      "dur": 81650
+    }
+  ],
+  "forcedReflows": 800
+}
