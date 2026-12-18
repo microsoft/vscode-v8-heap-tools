@@ -3,6 +3,7 @@
 use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use serde::Serialize;
 
@@ -392,10 +393,10 @@ impl Filter {
 /// All view state of a model.
 #[derive(Debug, Default)]
 pub(crate) struct Views {
-    pub top_down: OnceCell<TopDownTree>,
+    top_down: OnceCell<Rc<TopDownTree>>,
     bottom_up: BottomUp,
     pub filter: Option<Filter>,
-    name_rank: OnceCell<Vec<u32>>,
+    name_rank: OnceCell<Rc<Vec<u32>>>,
     sorted_cache: HashMap<(TreeView, u32, SortBy), Vec<u32>>,
 }
 
@@ -403,7 +404,18 @@ const SORT_CACHE_LIMIT: usize = 128;
 
 impl Views {
     pub fn top_down<'a>(&'a self, p: &Profile) -> &'a TopDownTree {
-        self.top_down.get_or_init(|| TopDownTree::build(p))
+        self.top_down.get_or_init(|| Rc::new(TopDownTree::build(p)))
+    }
+
+    /// Fresh view state (no filter, nothing expanded) that reuses this one's
+    /// immutable indices.
+    pub fn share(&self, p: &Profile) -> Views {
+        self.prepare(p);
+        Views {
+            top_down: self.top_down.clone(),
+            name_rank: self.name_rank.clone(),
+            ..Views::default()
+        }
     }
 
     /// Builds the O(nodes) indices up front so that the first query is fast.
@@ -420,20 +432,22 @@ impl Views {
 
     fn name_rank(&self, p: &Profile) -> &[u32] {
         self.name_rank.get_or_init(|| {
-            let names = &p.locations.function_name;
-            let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
-            let mut order: Vec<u32> = (0..names.len() as u32).collect();
-            order.sort_by(|&a, &b| {
-                lower[a as usize]
-                    .cmp(&lower[b as usize])
-                    .then_with(|| names[a as usize].cmp(&names[b as usize]))
-                    .then(a.cmp(&b))
-            });
-            let mut rank = vec![0u32; names.len()];
-            for (r, &l) in order.iter().enumerate() {
-                rank[l as usize] = r as u32;
-            }
-            rank
+            Rc::new({
+                let names = &p.locations.function_name;
+                let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
+                let mut order: Vec<u32> = (0..names.len() as u32).collect();
+                order.sort_by(|&a, &b| {
+                    lower[a as usize]
+                        .cmp(&lower[b as usize])
+                        .then_with(|| names[a as usize].cmp(&names[b as usize]))
+                        .then(a.cmp(&b))
+                });
+                let mut rank = vec![0u32; names.len()];
+                for (r, &l) in order.iter().enumerate() {
+                    rank[l as usize] = r as u32;
+                }
+                rank
+            })
         })
     }
 
@@ -503,7 +517,7 @@ impl Views {
         };
         match view {
             TreeView::TopDown => {
-                let t = self.top_down.get_or_init(|| TopDownTree::build(p));
+                let t = self.top_down.get_or_init(|| Rc::new(TopDownTree::build(p)));
                 filter.top_down_visible(t)[id as usize]
             }
             TreeView::BottomUp => {

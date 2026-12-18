@@ -17,7 +17,7 @@ use crate::parse::{RawCallFrame, RawVscode};
 use crate::Error;
 
 /// Deduplicated call frames (by functionName, url, scriptId, line, column).
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct FrameTable {
     pub frames: Vec<RawCallFrame<'static>>,
     by_hash: FxHashMap<u64, u32>,
@@ -82,7 +82,7 @@ pub(crate) struct RawNode {
 /// children array keeps memory compact and avoids fragmenting the heap with
 /// many growing vectors; the rarely used `parent` / `locationId` fields are
 /// stored sparsely.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct RawNodes {
     pub nodes: Vec<RawNode>,
     pub children: Vec<i64>,
@@ -112,7 +112,7 @@ impl RawNodes {
     }
 }
 /// `Profiler.Profile`.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub(crate) struct RawCpuProfile {
     pub nodes: RawNodes,
     pub start_time: f64,

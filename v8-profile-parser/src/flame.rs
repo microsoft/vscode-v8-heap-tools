@@ -6,6 +6,8 @@
 //! queries walk down from the visible roots and never visit the children of
 //! boxes that are too narrow (they're narrower still).
 
+use std::collections::HashMap;
+
 use serde::Serialize;
 
 use crate::profile::{Profile, NONE};
@@ -53,10 +55,28 @@ pub struct FlameBoxes {
     pub box_id: Vec<u32>,
     /// Set when a filter is active: 1 if the box's location matches.
     pub matches: Option<Vec<u8>>,
+    /// Set when any box is an aggregate: 1 for a run of adjacent boxes each
+    /// narrower than `min_width`, merged into one box. It spans the run, has
+    /// the `locationId` covering most of it, and an id with
+    /// [`AGGREGATE_ID_BIT`] set (`flame_box_details` returns `None` for it).
+    pub aggregate: Option<Vec<u8>>,
     /// Largest `depth` of any box in the whole graph (0-based; rows = maxDepth + 1).
     pub max_depth: u32,
     /// Total x extent of the graph.
     pub total: f64,
+}
+
+/// Set in the box ids of aggregate flame boxes (the rest is the first
+/// member's id).
+pub const AGGREGATE_ID_BIT: u32 = 1 << 31;
+
+/// An item of a flame query.
+#[derive(Debug, Clone, Copy)]
+enum FlameItem {
+    /// (depth, index)
+    Box(usize, usize),
+    /// Boxes `lo..hi` at a depth, merged: (depth, lo, hi).
+    Run(usize, usize, usize),
 }
 
 /// Protocol `IStackFrameInfo`.
@@ -329,96 +349,135 @@ impl FlameGraph {
         )
     }
 
-    /// Ids of the boxes overlapping `[start, end)` that are at least
-    /// `min_width` wide, sorted by (depth, x1).
-    pub fn query_ids(&self, start: f64, end: f64, min_width: f64) -> Vec<u32> {
+    /// Items overlapping `[start, end)`, sorted by (depth, x1): boxes at
+    /// least `min_width` wide, and runs of adjacent narrower boxes (less than
+    /// `min_width` apart, under the same parent) merged so busy regions stay
+    /// filled. A run of one box is returned as that box. Children of narrow
+    /// boxes and runs are skipped (they're narrower still).
+    fn query_items(&self, start: f64, end: f64, min_width: f64) -> Vec<FlameItem> {
         let mut out = Vec::new();
-        if self.levels.is_empty() || end <= start {
+        if self.levels.is_empty() || end.partial_cmp(&start) != Some(std::cmp::Ordering::Greater) {
             return out;
         }
         let mut level: Vec<usize> = Vec::new();
-        self.scan(
-            0,
-            0,
-            self.levels[0].len(),
-            start,
-            end,
-            min_width,
-            &mut level,
-        );
-        let mut next = Vec::new();
-        let mut d = 0;
-        while !level.is_empty() {
-            next.clear();
-            if d + 1 < self.levels.len() {
-                for &i in &level {
-                    let (lo, hi) = self.children(d, i);
-                    self.scan(d + 1, lo, hi, start, end, min_width, &mut next);
+        let mut scan = |d: usize, lo: usize, hi: usize, wide: &mut Vec<usize>| {
+            let range = &self.levels[d][lo..hi];
+            let first = range.partition_point(|b| b.x2 <= start);
+            // (first index, end index, x2) of the current run of narrow boxes
+            let mut run: Option<(usize, usize, f64)> = None;
+            let flush = |run: Option<(usize, usize, f64)>, out: &mut Vec<FlameItem>| {
+                if let Some((s, e, _)) = run {
+                    out.push(if e - s == 1 {
+                        FlameItem::Box(d, s)
+                    } else {
+                        FlameItem::Run(d, s, e)
+                    });
+                }
+            };
+            for (k, b) in range.iter().enumerate().skip(first) {
+                if b.x1 >= end {
+                    break;
+                }
+                let i = lo + k;
+                if b.x2 - b.x1 >= min_width {
+                    flush(run.take(), &mut out);
+                    out.push(FlameItem::Box(d, i));
+                    wide.push(i);
+                } else {
+                    run = match run {
+                        Some((s, _, x2)) if b.x1 - x2 < min_width => Some((s, i + 1, b.x2)),
+                        other => {
+                            flush(other, &mut out);
+                            Some((i, i + 1, b.x2))
+                        }
+                    };
                 }
             }
-            out.extend(level.iter().map(|&i| self.depth_start[d] + i as u32));
+            flush(run, &mut out);
+        };
+        scan(0, 0, self.levels[0].len(), &mut level);
+        let mut next = Vec::new();
+        let mut d = 0;
+        while !level.is_empty() && d + 1 < self.levels.len() {
+            next.clear();
+            for &i in &level {
+                let (lo, hi) = self.children(d, i);
+                scan(d + 1, lo, hi, &mut next);
+            }
             std::mem::swap(&mut level, &mut next);
             d += 1;
         }
         out
     }
 
-    /// Pushes boxes from `levels[d][lo..hi]` that overlap the range and are
-    /// wide enough.
-    #[allow(clippy::too_many_arguments)]
-    fn scan(
-        &self,
-        d: usize,
-        lo: usize,
-        hi: usize,
-        start: f64,
-        end: f64,
-        min_width: f64,
-        out: &mut Vec<usize>,
-    ) {
-        let range = &self.levels[d][lo..hi];
-        let first = range.partition_point(|b| b.x2 <= start);
-        for (i, b) in range.iter().enumerate().skip(first) {
-            if b.x1 >= end {
-                break;
-            }
-            if b.x2 - b.x1 >= min_width {
-                out.push(lo + i);
-            }
-        }
-    }
-
     pub fn query(&self, q: &FlameQuery, loc_match: Option<&[bool]>) -> FlameBoxes {
-        let ids = self.query_ids(q.start, q.end, q.min_width.max(0.0));
+        let items = self.query_items(q.start, q.end, q.min_width.max(0.0));
+        let n = items.len();
         let mut out = FlameBoxes {
-            x1: Vec::with_capacity(ids.len()),
-            x2: Vec::with_capacity(ids.len()),
-            depth: Vec::with_capacity(ids.len()),
-            location_id: Vec::with_capacity(ids.len()),
-            matches: loc_match.map(|_| Vec::with_capacity(ids.len())),
-            box_id: Vec::new(),
+            x1: Vec::with_capacity(n),
+            x2: Vec::with_capacity(n),
+            depth: Vec::with_capacity(n),
+            location_id: Vec::with_capacity(n),
+            box_id: Vec::with_capacity(n),
+            matches: loc_match.map(|_| Vec::with_capacity(n)),
+            aggregate: None,
             max_depth: self.max_depth,
             total: self.total,
         };
-        // ids are sorted by depth: walk the levels alongside.
-        let mut d = 0;
-        for &id in &ids {
-            while id >= self.depth_start[d + 1] {
-                d += 1;
+        let matches =
+            |loc: u32| loc_match.is_some_and(|m| m.get(loc as usize).copied().unwrap_or(false));
+        for (k, item) in items.into_iter().enumerate() {
+            let (d, x1, x2, loc, id, matched) = match item {
+                FlameItem::Box(d, i) => {
+                    let b = &self.levels[d][i];
+                    (
+                        d,
+                        b.x1,
+                        b.x2,
+                        b.loc,
+                        self.depth_start[d] + i as u32,
+                        matches(b.loc),
+                    )
+                }
+                FlameItem::Run(d, lo, hi) => {
+                    let run = &self.levels[d][lo..hi];
+                    // the location covering most of the run represents it
+                    let mut widths: HashMap<u32, f64> = HashMap::new();
+                    for b in run {
+                        *widths.entry(b.loc).or_default() += b.x2 - b.x1;
+                    }
+                    let loc = widths
+                        .into_iter()
+                        .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+                        .map_or(0, |(loc, _)| loc);
+                    let aggregate = out.aggregate.get_or_insert_with(|| vec![0; k]);
+                    aggregate.push(1);
+                    (
+                        d,
+                        run[0].x1,
+                        run[run.len() - 1].x2,
+                        loc,
+                        AGGREGATE_ID_BIT | (self.depth_start[d] + lo as u32),
+                        run.iter().any(|b| matches(b.loc)),
+                    )
+                }
+            };
+            if let Some(a) = out.aggregate.as_mut() {
+                if a.len() == k {
+                    a.push(0);
+                }
             }
-            let b = &self.levels[d][(id - self.depth_start[d]) as usize];
-            out.x1.push(b.x1);
-            out.x2.push(b.x2);
+            out.x1.push(x1);
+            out.x2.push(x2);
             out.depth.push(d as u16);
-            out.location_id.push(b.loc);
-            if let (Some(m), Some(mask)) = (out.matches.as_mut(), loc_match) {
-                m.push(mask[b.loc as usize] as u8);
+            out.location_id.push(loc);
+            out.box_id.push(id);
+            if let Some(m) = out.matches.as_mut() {
+                m.push(matched as u8);
             }
         }
-        out.box_id = ids;
         out
     }
-
     pub fn details(&self, box_id: u32) -> Option<FlameBoxDetails> {
         let (depth, index) = self.locate(box_id)?;
         let b = self.levels[depth][index];

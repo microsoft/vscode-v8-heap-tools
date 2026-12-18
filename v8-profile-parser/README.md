@@ -132,6 +132,104 @@ Measured in wasm (Node, `v8-profile-wasm/test/load-bench.mjs`) for
 
 The first chronological flame query adds about 170 MB for this profile
 (4.7M boxes of 32 bytes each).
+## Performance traces
+
+`trace::TraceParser` (`new`, `write(chunk)`, `finish`) parses Trace Event
+Format files into a `trace::TraceModel`, implementing the `TraceMethods` of
+the protocol. Supported inputs are DevTools Performance panel exports
+(`{metadata, traceEvents}`), plain event arrays, chrome://tracing output, and
+Node.js `--trace-event-categories` output, gzipped or not. The parser is a
+streaming push parser:
+- gzip is detected by its magic bytes and inflated on the fly (pure-Rust
+  `miniz_oxide`);
+- unknown top-level keys are skipped without buffering;
+- trailing commas and unterminated arrays are accepted;
+- only the event being parsed is buffered. An event or metadata object over
+  256 MB is skipped without buffering (and counted as skipped), and gzip input
+  may inflate to at most 8 GB.
+
+Events are stored compactly: names and categories are interned, and `args`
+are kept only for the events that need them.
+
+| Method | Protocol |
+| --- | --- |
+| `info()` | `getInfo` (`ITraceInfo`) |
+| `track(&TrackQuery)`, `track_box_details(thread, box)` | `getTrack`, `getTrackBoxDetails` |
+| `summary(start, end, thread)`, `activity(thread, start, end, buckets)` | `getSummary`, `getActivity` |
+| `call_tree(thread, start, end)` | `selectCallTree` (a shared `CallTreeModel`, cached per range; bounds are clamped to the thread's samples, and an open bound means the profile's bound) |
+| `thread_locations(thread)` | `getThreadLocations` |
+| `set_filter(Option<TraceFilter>)` | `setFilter` (the wasm crate evaluates the `QueryExpr`) |
+
+Times are µs relative to the earliest event in the trace. DevTools uses
+`TracingStartedInBrowser` instead, so its relative times differ by a constant
+offset; absolute timestamps agree.
+
+Semantics follow DevTools' trace engine (`front_end/models/trace`):
+- **Main thread.** `TracingStartedInBrowser` frames give the main frame and its
+  renderer's `CrRendererMain`, falling back to the busiest thread.
+- **Thread kinds and labels.** Thread kinds, labels and order follow the
+  DevTools tracks. Colliding labels get " (tid N)" appended.
+- **Merged hierarchy.** JS frames from `Profile`/`ProfileChunk` samples are
+  nested under trace events, ported from `SamplesIntegrator`. The JS stack is
+  locked inside JS invocation events, reset by `RunTask`/`RunMicrotasks`, and
+  GC samples reuse the previous stack.
+- **Ill-nested events.** `B`/`E` pairs are matched by name. An unmatched `E`
+  is dropped and an unclosed `B` gets duration 0 (as in DevTools); children
+  are clamped into their parents.
+- **Categories.** Categories follow DevTools' `EventUICategory` table, except
+  that GC is a category of its own. Unknown events count as System.
+- **Warnings and markers.** These follow the DevTools rules:
+  - long tasks are `RunTask` events over 50 ms;
+  - forced reflows are `Layout`/`UpdateLayoutTree` inside JS, totalling
+    ≥ 30 ms per task;
+  - LCP is the latest candidate;
+  - layout shifts without recent input are markers with their
+    `weighted_score_delta` as the score (`LayoutShiftsHandler`);
+  - user timing marks and measures are paired LIFO;
+  - EventTiming interactions are grouped and de-nested exactly as in
+    `UserInteractionsHandler`.
+- **CPU profiles.** There is one CPU profile per thread; when a thread has
+  several, the one with the most samples is used. Sample times are the
+  `Profile` event's `ts` plus the cumulative `timeDeltas`.
+
+`fixtures/devtools-trace-reference.mjs` runs DevTools' own trace engine on
+`fixtures/chrome-page.json.gz` and writes `fixtures/chrome-page.devtools.json`.
+The `devtools_parity` test checks that the following match that reference:
+- the main thread;
+- busy time and category totals;
+- page-load markers;
+- marks, measures and long tasks;
+- interaction phases;
+- the forced-reflow count;
+- layout shifts.
+
+**Level of detail.** `getTrack` returns boxes at least `minWidth` wide.
+Runs of adjacent narrower boxes (under the same parent, less than `minWidth`
+apart) are merged into one aggregate box (flag 8, kind Event, named
+"(N events)"), so busy regions stay filled at any zoom. Its category is the one
+covering most of the run, its id has bit 31 set, and `getTrackBoxDetails`
+resolves it (from the latest query on the thread) to the run's extent and its
+most common names. A lone narrow box is returned as itself. Children of narrow
+boxes and runs are skipped. `getFlame` merges runs the same way: such boxes
+have the `locationId` covering most of the run, an id with bit 31 set
+(`getFlameBoxDetails` returns null), and 1 in the extra `aggregate` array.
+
+**Summaries.** Each thread's timeline is cut into buckets of about 2048 box
+starts, with exact self time and box counts per event name and JS location
+precomputed per bucket and per group of 32 buckets. `getSummary` adds the
+buckets inside the range and scans only the two partial edges, so it is exact
+(top events included) and fast for any range.
+
+Measured in wasm (Node, `v8-profile-wasm/test/trace-bench.mjs`, streaming in
+4 MB chunks, on a loaded machine). The synthetic traces are made with
+`node fixtures/generate-trace.mjs huge-trace [--copies N]`:
+
+| trace | events | load | peak wasm memory | `getTrack` 2000 px | `getSummary`, worst range | range `selectCallTree` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `chrome-page.json.gz` (3.2 MB inflated) | 12.9k | 67 ms | 4 MB | 1.5 ms | 2.6 ms | 0.4 ms |
+| synthetic, 32 copies (100 MB) | 413k | 1.7 s | 66 MB | 4.1 ms | 6.9 ms | 1.1 ms |
+| synthetic, 161 copies (503 MB) | 2.08M | 8.8 s | 316 MB | 5.8 ms | 10.3 ms | 7 ms |
+
 ## Benchmark
 
 ```sh
